@@ -1108,7 +1108,7 @@ wheels = [
 
 [[package]]
 name = "ma-provider-streamblend"
-version = "0.1.0"
+version = "0.4.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]

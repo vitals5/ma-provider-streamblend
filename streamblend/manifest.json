@@ -3,9 +3,13 @@
   "domain": "streamblend",
   "stage": "alpha",
   "name": "StreamBlend",
-  "description": "Mix two to four independent Music Assistant queues into one live audio source with optional automatic background attenuation.",
-  "codeowners": ["@vitals5"],
-  "provides": ["audio_source"],
+  "description": "Mix two to four independent Music Assistant queues with optional ducking, linked playback, saved levels, a sleep timer and automatic output to a chosen player.",
+  "codeowners": [
+    "@vitals5"
+  ],
+  "provides": [
+    "audio_source"
+  ],
   "requirements": [],
   "documentation": "https://github.com/vitals5/ma-provider-streamblend#readme",
   "multi_instance": false

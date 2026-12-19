@@ -21,6 +21,7 @@ from music_assistant_models.player import PlayerMedia
 from music_assistant_models.streamdetails import StreamDetails
 
 from music_assistant.models.music_provider import MusicProvider
+from music_assistant.models.player_provider import PlayerProvider
 from streamblend.constants import FRAME_BYTES, SAMPLE_RATE, SILENCE
 from streamblend.source import pcm_format
 from tests import DOMAIN
@@ -427,7 +428,7 @@ async def test_live_output_diagnostics(
 ) -> None:
     """Report silence and subsequent signal once each without changing PCM."""
     monkeypatch.setitem(provider.get_audio_stream.__globals__, "FRAME_MS", 5000)
-    caplog.set_level("INFO", logger=provider.logger.name)
+    caplog.set_level("DEBUG", logger=provider.logger.name)
     details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
     async with aclosing(provider.get_audio_stream(details)) as mix:
         assert await anext(mix) == SILENCE
@@ -460,3 +461,204 @@ async def test_live_conversion_after_silence(
         while True:
             if np.frombuffer(await anext(stream), dtype="<i2").max() > 4000:
                 break
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="MA decoding needs FFmpeg")
+async def test_playlist_advances(
+    mass: MusicAssistant,
+    provider: StreamBlendProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Reproduce the failed handover with two tracks on the background player."""
+    await mass.config.setup_provider("test")
+    library = mass.get_provider("test")
+    assert isinstance(library, MusicProvider)
+    tracks = [await library.get_track(f"0_0_{n}") for n in range(2)]
+    for track in tracks:
+        track.duration = 6
+
+    async def describe(item_id: str, media_type: MediaType) -> StreamDetails:
+        return StreamDetails(
+            provider="test",
+            item_id=item_id,
+            media_type=media_type,
+            audio_format=pcm_format(),
+            duration=6,
+        )
+
+    async def tones(streamdetails: StreamDetails, seek_position: int = 0) -> AsyncGenerator[bytes]:
+        hz = 400 if streamdetails.item_id.endswith("_0") else 850
+        wave = np.sin(np.arange(SAMPLE_RATE) * (2 * np.pi * hz / SAMPLE_RATE))
+        second = np.repeat((wave * 8000).astype("<i2"), 2).tobytes()
+        for _ in range(6 - seek_position):
+            yield second
+
+    monkeypatch.setattr(library, "get_stream_details", describe)
+    monkeypatch.setattr(library, "get_audio_stream", tones)
+    bg = provider.inputs[1]
+    assert bg.player
+    queue = mass.player_queues.get(bg.player.player_id)
+    assert queue
+    async with asyncio.timeout(18), aclosing(provider.mixer.stream()) as stream:
+        await anext(stream)
+        await mass.player_queues.play_media(queue.queue_id, [*tracks])
+        assert mass.player_queues.get_playback_protocol(queue.queue_id) is bg
+        for index in range(2):
+            while queue.current_index != index or tone_levels(await anext(stream))[index] < 1000:
+                await anext(stream)
+        assert "does not support enqueueing" not in caplog.text
+        await mass.player_queues.stop(queue.queue_id)
+
+
+async def test_live_settings_and_levels(
+    mass: MusicAssistant,
+    provider: StreamBlendProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Apply presets and fine adjustments in place and restore muted levels after reload."""
+
+    async def decode(*_args: object) -> AsyncGenerator[bytes]:
+        while True:
+            yield SILENCE
+
+    monkeypatch.setattr(mass.streams, "get_stream", decode)
+    voice, music = provider.inputs
+    async with aclosing(provider.mixer.stream()) as stream:
+        await anext(stream)
+        for channel in provider.inputs:
+            await channel.play_media(PlayerMedia(uri=channel.protocol_id))
+        await anext(stream)
+        await mass.config.save_provider_config(
+            DOMAIN, {"preset": "podcast", "link_pause": True}, provider.instance_id
+        )
+        assert music.volume_level == 35
+        assert provider.mixer.ducker.settings.reduction_db == -18
+        await voice.pause()
+        assert str(music.playback_state) == PlaybackState.PAUSED
+        await voice.play()
+        assert str(music.playback_state) == PlaybackState.PLAYING
+        await music.pause()
+        await voice.pause()
+        await voice.play()
+        assert str(music.playback_state) == PlaybackState.PAUSED
+        await music.volume_set(21)
+        await music.volume_mute(muted=True)
+        await mass.config.save_provider_config(
+            DOMAIN, {"ducking_reduction_db": -9.0}, provider.instance_id
+        )
+        assert provider.mixer.ducker.settings.reduction_db == -9
+        await asyncio.sleep(1.2)
+        assert mass.get_provider(provider.instance_id) is provider
+        assert voice.elapsed_time > 0.5
+    await mass.load_provider_config(provider.config)
+    loaded = cast("StreamBlendProvider", mass.get_provider(provider.instance_id))
+    assert loaded is not provider
+    assert loaded.inputs[1].volume_level == 21
+    assert loaded.inputs[1].volume_muted
+
+
+async def test_automatic_output_and_timer(
+    mass: MusicAssistant,
+    provider: StreamBlendProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Route to a real MA demo player and release only that mix at timeout."""
+    await mass.config.setup_provider("_demo_player_provider")
+    demo = mass.get_provider("_demo_player_provider")
+    assert isinstance(demo, PlayerProvider)
+    await demo.discover_players()
+    target = demo.get_protocol("demo_0")
+    assert target
+    assert target.player
+    player_id = target.player.player_id
+    entries = {entry.key: entry for entry in await provider.get_config_entries()}
+    choices = {option.value for option in entries["target_player"].options}
+    assert player_id in choices
+    assert all(p.player and p.player.player_id not in choices for p in provider.inputs)
+    await mass.config.save_provider_config(
+        DOMAIN, {"target_player": player_id, "sleep_minutes": 1}, provider.instance_id
+    )
+
+    async def decode(*_args: object) -> AsyncGenerator[bytes]:
+        while True:
+            yield SILENCE
+
+    monkeypatch.setattr(mass.streams, "get_stream", decode)
+    async with mass.players.wait_for_player_update(
+        player_id, "playback_state", PlaybackState.PLAYING
+    ):
+        for channel in provider.inputs:
+            await channel.play_media(PlayerMedia(uri=channel.protocol_id))
+    assert mass.players.get_player_audio_source(player_id)
+    assert not provider.mixer.fade_end
+    async with aclosing(provider.mixer.stream()) as stream:
+        await anext(stream)
+        assert provider.mixer.fade_end is not None
+        await provider.sleep_now()
+        assert all(p.playback_state == PlaybackState.PAUSED for p in provider.inputs)
+        assert mass.players.get_player_audio_source(player_id) is None
+        assert provider.mixer.fade_end is None
+
+
+async def test_stop_after_primary(
+    mass: MusicAssistant,
+    provider: StreamBlendProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A natural primary EOF stops the background only when configured."""
+    await mass.config.save_provider_config(DOMAIN, {"stop_background": True}, provider.instance_id)
+
+    async def decode(media: PlayerMedia, *_args: object) -> AsyncGenerator[bytes]:
+        yield SILENCE
+        while media.uri == "music":
+            yield SILENCE
+
+    monkeypatch.setattr(mass.streams, "get_stream", decode)
+    voice, music = provider.inputs
+    async with aclosing(provider.mixer.stream()) as stream:
+        await anext(stream)
+        await music.play_media(PlayerMedia(uri="music"))
+        await voice.play_media(PlayerMedia(uri="voice"))
+        async with asyncio.timeout(6):
+            while music.playback_state == PlaybackState.PLAYING:
+                await anext(stream)
+        assert str(music.playback_state) == PlaybackState.IDLE
+
+
+async def test_busy_speaker_is_protected(
+    mass: MusicAssistant,
+    provider: StreamBlendProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Leave other media playing unless a user opted into takeover."""
+    await mass.config.setup_provider("_demo_player_provider")
+    demo = mass.get_provider("_demo_player_provider")
+    assert isinstance(demo, PlayerProvider)
+    await demo.discover_players()
+    target = demo.get_protocol("demo_0")
+    assert target
+    assert target.player
+    player_id = target.player.player_id
+    await mass.config.save_provider_config(
+        DOMAIN, {"target_player": player_id}, provider.instance_id
+    )
+    calls = []
+
+    async def select(player_id: str, source: str) -> None:
+        calls.append((player_id, source))
+
+    monkeypatch.setattr(mass.players, "select_source", select)
+    monkeypatch.setattr(
+        type(target.player), "playback_state", property(lambda _: PlaybackState.PLAYING)
+    )
+    channel = provider.inputs[0]
+    await channel.play_media(PlayerMedia(uri="test"))
+    await asyncio.sleep(0)
+    assert not calls
+    assert channel.waiting
+    await mass.config.save_provider_config(DOMAIN, {"allow_takeover": True}, provider.instance_id)
+    await channel.play()
+    await asyncio.sleep(0)
+    assert calls == [(player_id, provider.output.uri)]
+    await channel.stop()

@@ -36,13 +36,22 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - run: uv sync --locked
+      - name: Install FFmpeg for the real audio tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
       - run: uv run pytest
 
   # the checks every release gets in the catalog: the manifest, the requirements against a
   # channel and loading the provider in the server image of that channel
   catalog:
     name: Catalog checks
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ["2.11", beta, nightly]
     uses: music-assistant/community-catalog/.github/workflows/check-provider.yml@main
     with:
       folder: streamblend
-      channel: nightly
+      channel: ${{ matrix.channel }}

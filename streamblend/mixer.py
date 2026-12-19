@@ -201,6 +201,10 @@ class MixerEngine:
         self._listeners: set[asyncio.Queue[bytes | None]] = set()
         self._clock: asyncio.Task[None] | None = None
         self._closed = False
+        self.dropped_frames = 0
+        self.clock_resets = 0
+        self.fade_end: float | None = None
+        self.fade_seconds = 0.0
 
     @property
     def listening(self) -> bool:
@@ -219,12 +223,18 @@ class MixerEngine:
                     mixed = background
                 else:
                     mixed += background
+        if mixed is not None and self.fade_end is not None:
+            remaining = self.fade_end - time.monotonic()
+            if remaining <= 0:
+                mixed = None
+            elif remaining < self.fade_seconds:
+                mixed *= remaining / self.fade_seconds
         return self.limiter.encode(mixed)
 
     def flush_output(self) -> None:
         """Remove any already mixed frame awaiting delivery after transport changes."""
         for queue in self._listeners:
-            if not queue.empty():
+            while not queue.empty():
                 queue.get_nowait()
 
     async def _run(self) -> None:
@@ -236,10 +246,12 @@ class MixerEngine:
             for queue in self._listeners:
                 if queue.full():
                     queue.get_nowait()
+                    self.dropped_frames += 1
                 queue.put_nowait(frame)
             deadline += period
             now = time.monotonic()
-            if deadline <= now:
+            if now - deadline >= period:
+                self.clock_resets += 1
                 deadline = now + period
             await asyncio.sleep(deadline - now)
 
@@ -247,7 +259,7 @@ class MixerEngine:
         """Join at the live edge. A slow consumer cannot hold up another player."""
         if self._closed:
             return
-        queue: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=1)
+        queue: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=4)
         self._listeners.add(queue)
         try:
             if self._clock is None:

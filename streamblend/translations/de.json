@@ -1,17 +1,82 @@
 {
   "manifest": {
     "name": "StreamBlend",
-    "description": "Mischt zwei bis vier unabhängige Warteschlangen zu einer Live-Quelle und senkt auf Wunsch die Hintergrundmusik automatisch ab."
+    "description": "Mischt zwei bis vier unabhängige Warteschlangen mit optionaler Absenkung, gekoppelter Steuerung, gespeicherten Pegeln, Einschlaftimer und automatischer Ausgabe auf einem gewählten Player."
   },
   "config_entries": {
-    "channel_count": {"label": "Anzahl der Eingangskanäle"},
-    "channel_names": {"label": "Kanalnamen", "description": "Namen durch Kommas trennen. Leere Einträge behalten den Standardnamen."},
-    "ducking_enabled": {"label": "Hintergrund bei aktivem Kanal 1 absenken"},
-    "ducking_threshold_db": {"label": "RMS-Schwelle für Kanal 1 (dBFS)"},
-    "ducking_reduction_db": {"label": "Absenkung des Hintergrunds (dB)"},
-    "ducking_attack_ms": {"label": "Absenkzeit (ms)"},
-    "ducking_hold_ms": {"label": "Haltezeit (ms)"},
-    "ducking_release_ms": {"label": "Rückkehr zur normalen Lautstärke (ms)"},
-    "pause_inputs_on_disconnect": {"label": "Eingänge nach Trennung des letzten Hörers pausieren", "description": "Bei deaktivierter Option läuft die Wiedergabe beim Wiederverbinden automatisch an derselben Stelle weiter."}
+    "channel_count": {
+      "label": "Anzahl der Eingangskanäle",
+      "description": "Änderungen starten den Anbieter neu."
+    },
+    "channel_names": {
+      "label": "Kanalnamen",
+      "description": "Namen durch Kommas trennen. Leere Einträge behalten den Standardnamen."
+    },
+    "ducking_enabled": {
+      "label": "Hintergrund bei aktivem Kanal 1 absenken"
+    },
+    "ducking_threshold_db": {
+      "label": "RMS-Schwelle für Kanal 1 (dBFS)",
+      "description": "Kleinere Werte erkennen leisere Sprache."
+    },
+    "ducking_reduction_db": {
+      "label": "Absenkung des Hintergrunds (dB)",
+      "description": "Je negativer der Wert, desto leiser der Hintergrund."
+    },
+    "ducking_attack_ms": {
+      "label": "Absenkzeit (ms)",
+      "description": "So schnell wird die Musik leiser."
+    },
+    "ducking_hold_ms": {
+      "label": "Haltezeit (ms)",
+      "description": "Hält die Musik zwischen Wörtern leise."
+    },
+    "ducking_release_ms": {
+      "label": "Rückkehr zur normalen Lautstärke (ms)",
+      "description": "So lange dauert es, bis die Musik wieder normal laut ist."
+    },
+    "pause_inputs_on_disconnect": {
+      "label": "Eingänge nach Trennung des letzten Hörers pausieren",
+      "description": "Bei deaktivierter Option läuft die Wiedergabe beim Wiederverbinden automatisch an derselben Stelle weiter."
+    },
+    "preset": {
+      "label": "Mix-Voreinstellung",
+      "description": "Eine andere Vorlage wählen und speichern setzt einmalig die Kanalpegel und die Absenkung. Beides bleibt danach verstellbar.",
+      "options": {
+        "custom": "Aktuelle Pegel behalten",
+        "book": "Hörbuch und Musik",
+        "nature": "Hörbuch und Natur",
+        "podcast": "Podcast und Musik",
+        "free": "Freier Mix",
+        "sleep": "Einschlafen"
+      }
+    },
+    "target_player": {
+      "label": "Mix automatisch starten auf",
+      "description": "Wenn niemand zuhört, startet ein Eingang den Mix auf diesem freien Lautsprecher. Bei Aussetzern auf Bose SoundTouch in den Player-Einstellungen DLNA testen.",
+      "options": {
+        "manual": "Manuell auswählen"
+      }
+    },
+    "allow_takeover": {
+      "label": "Laufende Wiedergabe ersetzen",
+      "description": "Der automatische Start darf laufende oder pausierte Medien auf dem gewählten Lautsprecher ersetzen."
+    },
+    "link_pause": {
+      "label": "Hintergrund mit Kanal 1 pausieren",
+      "description": "Nur hierdurch pausierte Kanäle laufen mit Kanal 1 wieder an."
+    },
+    "stop_background": {
+      "label": "Hintergrund am Ende von Kanal 1 stoppen",
+      "description": "Stoppt andere Kanäle, wenn der letzte Titel von selbst endet."
+    },
+    "sleep_minutes": {
+      "label": "Einschlaftimer (Minuten)",
+      "description": "0 schaltet den Timer aus. Er beginnt bei Wiedergabe, zählt Pausen mit, pausiert alle Eingänge und beendet den Mix auf allen Lautsprechern."
+    },
+    "fade_seconds": {
+      "label": "Ausblendzeit vor dem Einschlafen (Sekunden)",
+      "description": "0 pausiert ohne Ausblenden."
+    }
   }
 }

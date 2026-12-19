@@ -14,7 +14,12 @@ def package(destination: Path) -> None:
     with ZipFile(destination, "w", compression=ZIP_DEFLATED) as archive:
         for name in ("config.yaml", "Dockerfile"):
             archive.write(TEMPLATE / name, f"{APP}/{name}")
-        archive.write(ROOT / "README.md", f"{APP}/DOCS.md")
+        archive.write(ROOT / "README.de.md", f"{APP}/DOCS.md")
+        for name in ("README.md", "README.de.md", "CHANGELOG.md"):
+            archive.write(ROOT / name, f"{APP}/{name}")
+        for path in sorted((ROOT / "docs").iterdir()):
+            if path.suffix in (".png", ".md", ".yaml"):
+                archive.write(path, f"{APP}/docs/{path.name}")
         archive.write(ROOT / "LICENSE", f"{APP}/LICENSE")
         for pattern in ("*.py", "*.json", "*.svg", "translations/*.json"):
             for path in sorted((ROOT / "streamblend").glob(pattern)):

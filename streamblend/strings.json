@@ -1,17 +1,82 @@
 {
   "manifest": {
     "name": "StreamBlend",
-    "description": "Mix two to four independent Music Assistant queues into one live audio source with optional automatic background attenuation."
+    "description": "Mix two to four independent Music Assistant queues with optional ducking, linked playback, saved levels, a sleep timer and automatic output to a chosen player."
   },
   "config_entries": {
-    "channel_count": {"label": "Number of input channels"},
-    "channel_names": {"label": "Channel names", "description": "Separate names with commas. Leave a name empty to keep its default."},
-    "ducking_enabled": {"label": "Lower the background when channel 1 is active"},
-    "ducking_threshold_db": {"label": "Primary RMS threshold (dBFS)"},
-    "ducking_reduction_db": {"label": "Background gain while ducking (dB)"},
-    "ducking_attack_ms": {"label": "Attack (ms)"},
-    "ducking_hold_ms": {"label": "Hold (ms)"},
-    "ducking_release_ms": {"label": "Release (ms)"},
-    "pause_inputs_on_disconnect": {"label": "Pause inputs when the last listener disconnects", "description": "When disabled, playback automatically continues from the same position when a listener reconnects."}
+    "channel_count": {
+      "label": "Number of input channels",
+      "description": "Changing this restarts the provider."
+    },
+    "channel_names": {
+      "label": "Channel names",
+      "description": "Separate names with commas. Leave a name empty to keep its default."
+    },
+    "ducking_enabled": {
+      "label": "Lower the background when channel 1 is active"
+    },
+    "ducking_threshold_db": {
+      "label": "Primary RMS threshold (dBFS)",
+      "description": "Lower values detect quieter speech."
+    },
+    "ducking_reduction_db": {
+      "label": "Background gain while ducking (dB)",
+      "description": "More negative values lower the background further."
+    },
+    "ducking_attack_ms": {
+      "label": "Attack (ms)",
+      "description": "How quickly the music gets quieter."
+    },
+    "ducking_hold_ms": {
+      "label": "Hold (ms)",
+      "description": "Keeps the music low during short pauses between words."
+    },
+    "ducking_release_ms": {
+      "label": "Release (ms)",
+      "description": "How long the music takes to return to its original level."
+    },
+    "pause_inputs_on_disconnect": {
+      "label": "Pause inputs when the last listener disconnects",
+      "description": "When disabled, playback automatically continues from the same position when a listener reconnects."
+    },
+    "preset": {
+      "label": "Mix preset",
+      "description": "Selecting a different preset and saving sets the channel levels and ducking depth once. You can adjust them afterwards.",
+      "options": {
+        "custom": "Keep current levels",
+        "book": "Audiobook and music",
+        "nature": "Audiobook and nature",
+        "podcast": "Podcast and music",
+        "free": "Free mix",
+        "sleep": "Bedtime"
+      }
+    },
+    "target_player": {
+      "label": "Start the mix on",
+      "description": "If no one is listening, starting an input selects the mix on this idle speaker. For dropouts on Bose SoundTouch, try DLNA in player settings.",
+      "options": {
+        "manual": "Manual selection"
+      }
+    },
+    "allow_takeover": {
+      "label": "Replace playback on the selected speaker",
+      "description": "Allow automatic start to interrupt playing or paused media on the selected speaker."
+    },
+    "link_pause": {
+      "label": "Pause background with channel 1",
+      "description": "Only inputs paused by this option resume with channel 1."
+    },
+    "stop_background": {
+      "label": "Stop background when channel 1 finishes",
+      "description": "Stop other channels after the final item ends naturally."
+    },
+    "sleep_minutes": {
+      "label": "Sleep timer (minutes)",
+      "description": "0 disables the timer. Starts with playback, including time spent paused. Pauses all inputs and ends the mix on all speakers."
+    },
+    "fade_seconds": {
+      "label": "Fade before sleep (seconds)",
+      "description": "Set to 0 for an immediate pause."
+    }
   }
 }

@@ -1,6 +1,6 @@
 [project]
 name = "ma-provider-streamblend"
-version = "0.1.0"
+version = "0.4.0"
 description = "Mix two to four Music Assistant queues into one live audio source"
 license = "Apache-2.0"
 requires-python = ">=3.14"
@@ -140,4 +140,4 @@ known-first-party = ["music_assistant"]
 [tool.codespell]
 skip = "uv.lock,LICENSE,*/translations/*"
 # German words used in the README
-ignore-words-list = "adresse,aktive,alle,deine,deines,lokale,normale,separater,als,ist,lokal,oder,ordner,sie,startet,unter,vor"
+ignore-words-list = "ende,titel,manuell,adresse,aktive,alle,deine,deines,lokale,normale,separater,als,ist,lokal,oder,ordner,sie,startet,unter,vor"

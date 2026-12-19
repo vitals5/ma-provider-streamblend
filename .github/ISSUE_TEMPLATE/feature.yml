@@ -1,0 +1,15 @@
+name: Feature or accessibility request
+description: Suggest an improvement for listeners
+title: "[Idea] "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should happen instead?
+      description: Describe the desired controls and what other listeners should hear.

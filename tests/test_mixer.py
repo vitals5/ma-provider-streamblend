@@ -147,3 +147,26 @@ async def test_limiter_release_across_silence() -> None:
         assert mixer.mix_frame() == SILENCE
     await primary.buffer.put(quiet)
     assert mixer.mix_frame() == quiet
+
+
+async def test_fade_and_slow_listener() -> None:
+    """Attenuate the whole mix, count slow readers and flush their full backlog."""
+    mixer = MixerEngine(2)
+    tone = np.full(FRAME_SAMPLES * 2, 10000, dtype="<i2").tobytes()
+    mixer.fade_seconds = 10
+    mixer.fade_end = time.monotonic() + 5
+    await mixer.channels[0].buffer.put(tone)
+    assert np.frombuffer(mixer.mix_frame(), "<i2")[0] == pytest.approx(5000, abs=10)
+    mixer.fade_end = time.monotonic() - 1
+    await mixer.channels[0].buffer.put(tone)
+    assert mixer.mix_frame() == SILENCE
+    mixer.fade_end = None
+    for _ in range(12):
+        await mixer.channels[0].buffer.put(tone)
+    async with aclosing(mixer.stream()) as stream:
+        assert await anext(stream) == tone
+        await asyncio.sleep(0.15)
+        assert mixer.dropped_frames > 0
+        mixer.channels[0].buffer.flush()
+        mixer.flush_output()
+        assert await anext(stream) == SILENCE

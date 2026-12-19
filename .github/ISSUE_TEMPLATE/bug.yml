@@ -1,0 +1,34 @@
+name: Playback problem
+description: Report a reproducible issue with StreamBlend
+title: "[Playback] "
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: StreamBlend version or commit and Music Assistant server version
+    validations:
+      required: true
+  - type: input
+    id: speaker
+    attributes:
+      label: Speaker model, output protocol, host and installation method
+      placeholder: Bose SoundTouch, DLNA, HAOS Dev Server
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you play on each input, and in what order?
+      description: Include the action that triggered the problem and whether direct playback works.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect and what happened?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Short, redacted diagnostic excerpt
+      description: Remove names, hostnames, IDs, addresses, tokens and media URLs. Do not upload entire logs or audio.
+      render: text

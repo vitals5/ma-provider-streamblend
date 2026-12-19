@@ -8,3 +8,6 @@ __pycache__/
 # the data of the server that `scripts/run.sh` starts
 .data/
 .DS_Store
+
+# Local support attachments can contain private server details.
+.codex-attachments/
