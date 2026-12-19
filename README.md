@@ -133,6 +133,18 @@ Die normale Music-Assistant-App kann dieses ZIP nicht direkt importieren.
   die Test-App über ihr Menü neu bauen. Ein Neustart allein übernimmt keine neuen Dateien.
 - **Kein Ton** – Prüfe zuerst die direkte Wiedergabe einer Datei auf dem Lautsprecher.
   Starte anschließend den Mix dort erneut und setze pausierte Eingänge fort.
+  Lass bei moderater Lautsprecherlautstärke zunächst nur Kanal 1 mit einem hörbaren
+  Musikstück mindestens 15 Sekunden laufen. Filtere im App-Protokoll bei Log-Level
+  `info` nach `StreamBlend Mix Output`. Bei jedem neuen Abruf erscheint `opened`,
+  nach fünf Sekunden die erste Pegelmeldung und danach nur noch ein Wechsel.
+  - `signal` bedeutet, dass der Mixer in den letzten fünf Sekunden mindestens
+    einen Spitzenwert über −60 dBFS an MA geliefert hat. Prüfe bei Stille denselben
+    Mix auf einem zweiten Player und vergleiche die Wiedergabeprotokolle.
+  - `near silence` bedeutet fast oder vollständig stille Audiodaten. Kontrolliere
+    `muted`, `vol` und die verarbeitete Zeit `consumed` pro Kanal. Teste eine
+    andere Datei auf demselben Eingang.
+  - `closed` beendet einen Abruf. Bei wiederholtem Öffnen und Schließen prüfe
+    das MA-Protokoll auf Player- oder FFmpeg-Fehler.
 - **Test beenden** – Stoppe die Test-App, starte die normale MA-App und stelle ihre
   ursprünglichen Watchdog- und Autostart-Einstellungen wieder her. Entferne bei Bedarf
   nur die Test-App und danach ihren Ordner aus `local_apps`.

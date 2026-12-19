@@ -420,3 +420,43 @@ async def test_unload_during_playback(
             with pytest.raises(StopAsyncIteration):
                 await anext(stream)
     assert not provider.mixer.listening
+
+
+async def test_live_output_diagnostics(
+    provider: StreamBlendProvider, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Report silence and subsequent signal once each without changing PCM."""
+    monkeypatch.setitem(provider.get_audio_stream.__globals__, "FRAME_MS", 5000)
+    caplog.set_level("INFO", logger=provider.logger.name)
+    details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+    async with aclosing(provider.get_audio_stream(details)) as mix:
+        assert await anext(mix) == SILENCE
+        assert await anext(mix) == SILENCE
+        frame = b"\x00\x80" * (FRAME_BYTES // 2)
+        await provider.mixer.channels[0].buffer.put(frame)
+        assert await anext(mix) != SILENCE
+    assert caplog.text.count("Mix Output near silence") == 1
+    assert "Mix Output signal" in caplog.text
+    assert "Mix Output closed" in caplog.text
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="MA conversion needs FFmpeg")
+async def test_live_conversion_after_silence(
+    mass: MusicAssistant, provider: StreamBlendProvider
+) -> None:
+    """Verify a speaker requiring resampling receives audio after initial silence."""
+    details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+    target = pcm_format()
+    target.sample_rate = 44100
+    async with (
+        asyncio.timeout(12),
+        aclosing(
+            mass.streams.audio.get_audio_source_stream(details, target, raise_on_error=True)
+        ) as stream,
+    ):
+        assert not any(await anext(stream))
+        for _ in range(10):
+            await provider.mixer.channels[0].buffer.put(b"\x00\x20" * (FRAME_BYTES // 2))
+        while True:
+            if np.frombuffer(await anext(stream), dtype="<i2").max() > 4000:
+                break

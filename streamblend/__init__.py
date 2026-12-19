@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import aclosing
 from typing import TYPE_CHECKING
 
+import numpy as np
 from music_assistant_models.config_entries import ConfigEntry
 from music_assistant_models.enums import ConfigEntryType, MediaType, ProviderFeature
 from music_assistant_models.errors import MediaNotFoundError
@@ -12,7 +13,7 @@ from music_assistant_models.errors import MediaNotFoundError
 from music_assistant.models.media_capabilities import AudioSourceMixin
 from music_assistant.models.player_provider import PlayerProvider
 
-from .constants import OUTPUT_ID
+from .constants import FRAME_MS, OUTPUT_ID
 from .mixer import Ducking, MixerEngine
 from .player import VirtualInputPlayer
 from .source import mix_output_source, stream_details
@@ -143,9 +144,37 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
         """Attach each request to the shared clock until MA closes it."""
         if streamdetails.item_id != OUTPUT_ID:
             raise MediaNotFoundError(streamdetails.item_id)
-        async with aclosing(self.mixer.stream()) as stream:
-            async for frame in stream:
-                yield frame
+        self.logger.info("StreamBlend Mix Output opened")
+        peak = 0
+        previous = None
+        try:
+            async with aclosing(self.mixer.stream()) as stream:
+                count = 0
+                async for frame in stream:
+                    samples = np.frombuffer(frame, dtype="<i2")
+                    peak = max(peak, int(samples.max()), -int(samples.min()))
+                    count += 1
+                    if count == 5000 // FRAME_MS:
+                        state = "signal" if peak >= 33 else "near silence"
+                        if state != previous:
+                            self.logger.info(
+                                "StreamBlend Mix Output %s (5s peak %d/32768) | %s",
+                                state,
+                                peak,
+                                " | ".join(
+                                    f"Ch {i} {player.playback_state.value} "
+                                    f"vol={channel.volume} muted={channel.muted} "
+                                    f"consumed={channel.elapsed:.1f}s"
+                                    for i, (player, channel) in enumerate(
+                                        zip(self.inputs, self.mixer.channels, strict=True), 1
+                                    )
+                                ),
+                            )
+                            previous = state
+                        count = peak = 0
+                    yield frame
+        finally:
+            self.logger.info("StreamBlend Mix Output closed")
 
     async def unload(self, is_removed: bool = False) -> None:  # noqa: FBT001, FBT002
         """MA has detached the protocols. End any remaining output requests."""
