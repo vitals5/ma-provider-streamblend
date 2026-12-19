@@ -1,0 +1,17 @@
+{
+  "manifest": {
+    "name": "StreamBlend",
+    "description": "Mix two to four independent Music Assistant queues into one live audio source with optional automatic background attenuation."
+  },
+  "config_entries": {
+    "channel_count": {"label": "Number of input channels"},
+    "channel_names": {"label": "Channel names", "description": "Separate names with commas. Leave a name empty to keep its default."},
+    "ducking_enabled": {"label": "Lower the background when channel 1 is active"},
+    "ducking_threshold_db": {"label": "Primary RMS threshold (dBFS)"},
+    "ducking_reduction_db": {"label": "Background gain while ducking (dB)"},
+    "ducking_attack_ms": {"label": "Attack (ms)"},
+    "ducking_hold_ms": {"label": "Hold (ms)"},
+    "ducking_release_ms": {"label": "Release (ms)"},
+    "pause_inputs_on_disconnect": {"label": "Pause inputs when the last listener disconnects", "description": "When disabled, playback automatically continues from the same position when a listener reconnects."}
+  }
+}

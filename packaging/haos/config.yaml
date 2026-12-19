@@ -1,0 +1,18 @@
+name: "Music Assistant – StreamBlend Test"
+description: "Separater Music-Assistant-Testserver mit StreamBlend. Vor dem Start die normale Music-Assistant-App stoppen."
+version: "0.1.0"
+slug: streamblend_test
+arch:
+  - amd64
+  - aarch64
+boot: manual
+init: false
+host_network: true
+webui: "http://[HOST]:[PORT:8095]"
+supervisor_api_tcp: false
+map:
+  - media:ro
+options:
+  log_level: info
+schema:
+  log_level: list(debug|info|warning|error)

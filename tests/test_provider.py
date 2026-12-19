@@ -1,0 +1,422 @@
+"""Integration with a running Music Assistant and its real player registry."""
+
+from __future__ import annotations
+
+import asyncio
+import shutil
+from contextlib import aclosing
+from typing import TYPE_CHECKING, cast
+
+import numpy as np
+import pytest
+from music_assistant_models.enums import (
+    ContentType,
+    EventType,
+    MediaType,
+    PlaybackState,
+    ProviderTier,
+)
+from music_assistant_models.errors import InvalidConfigValueError, PlayerCommandFailed
+from music_assistant_models.player import PlayerMedia
+from music_assistant_models.streamdetails import StreamDetails
+
+from music_assistant.models.music_provider import MusicProvider
+from streamblend.constants import FRAME_BYTES, SAMPLE_RATE, SILENCE
+from streamblend.source import pcm_format
+from tests import DOMAIN
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
+    from music_assistant_models.media_items import AudioFormat
+
+    from music_assistant.mass import MusicAssistant
+    from streamblend import StreamBlendProvider
+
+
+@pytest.fixture
+async def provider(mass: MusicAssistant) -> StreamBlendProvider:
+    """Load through the official community provider setup flow."""
+    assert mass.get_provider_manifest(DOMAIN).tier == ProviderTier.COMMUNITY
+    step = await mass.config.setup_provider(DOMAIN)
+    assert step.result is not None
+    instance = cast("StreamBlendProvider", mass.get_provider(step.result["instance_id"]))
+    await instance.discover_players()
+    return instance
+
+
+async def test_registration_and_loopback(
+    mass: MusicAssistant, provider: StreamBlendProvider
+) -> None:
+    """Register independent players, expose one live source and refuse feedback."""
+    await provider.discover_players()
+    assert len(provider.inputs) == 2
+    assert provider in mass.players.get_audio_source_providers()
+    (source,) = await provider.get_audio_sources()
+    assert source.can_initiate
+    assert not source.exclusive
+    assert source.uri
+    for channel in provider.inputs:
+        assert channel.player is not None
+        assert mass.player_queues.get(channel.player.player_id)
+        with pytest.raises(PlayerCommandFailed, match="StreamBlend"):
+            await channel.play_media(PlayerMedia(uri=source.uri, media_type=MediaType.AUDIO_SOURCE))
+        with pytest.raises(PlayerCommandFailed, match="StreamBlend"):
+            await mass.players.select_source(channel.player.player_id, source.uri)
+        with pytest.raises(RuntimeError, match="StreamBlend"):
+            await provider.on_source_selected(source.item_id, channel.protocol_id, "group", "test")
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="MA decoding needs FFmpeg")
+@pytest.mark.parametrize("order", ["listener_first", "queue_first"])
+async def test_audiobook_queue(
+    mass: MusicAssistant, provider: StreamBlendProvider, order: str
+) -> None:
+    """Play a real MA test audiobook through FFmpeg, pause, resume and seek."""
+    await mass.config.setup_provider("test")
+    library = mass.get_provider("test")
+    assert isinstance(library, MusicProvider)
+    book = await library.get_audiobook("0")
+    channel = provider.inputs[0]
+    assert channel.player
+    queue = mass.player_queues.get(channel.player.player_id)
+    assert queue
+    details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+    async with aclosing(provider.get_audio_stream(details)) as mix:
+        if order == "listener_first":
+            await anext(mix)
+        expected = PlaybackState.PAUSED if order == "queue_first" else PlaybackState.PLAYING
+        async with mass.players.wait_for_player_update(
+            channel.player.player_id, "playback_state", expected
+        ):
+            await mass.player_queues.play_media(queue.queue_id, book)
+        if order == "queue_first":
+            assert channel.elapsed_time == 0
+        async with asyncio.timeout(12):
+            while channel.elapsed_time < 0.1:
+                await anext(mix)
+        await mass.player_queues.pause(queue.queue_id)
+        assert channel.playback_state == PlaybackState.PAUSED
+        position = channel.elapsed_time
+        await anext(mix)
+        await anext(mix)
+        assert channel.elapsed_time == position
+        await mass.player_queues.play(queue.queue_id)
+        async with asyncio.timeout(5):
+            while channel.elapsed_time <= position:
+                await anext(mix)
+        await mass.player_queues.seek(queue.queue_id, 30)
+        async with asyncio.timeout(10):
+            while queue.elapsed_time < 30 or channel.elapsed_time == 0:
+                await anext(mix)
+        assert 30 <= queue.elapsed_time < 33
+        assert channel.elapsed_time < 3
+        await mass.player_queues.stop(queue.queue_id)
+
+
+async def test_config_reload_and_live_source(
+    mass: MusicAssistant, provider: StreamBlendProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Check that saved settings take effect and MA consumes the advertised PCM."""
+    instance_id = provider.instance_id
+    await mass.config.save_provider_config(
+        DOMAIN,
+        {
+            "channel_count": 4,
+            "channel_names": "Book, Rain, , Birds",
+            "ducking_enabled": False,
+            "pause_inputs_on_disconnect": False,
+        },
+        instance_id,
+    )
+    # MA debounces provider reloads after configuration changes.
+    changed = asyncio.Event()
+    unsubscribe = mass.subscribe(lambda _: changed.set(), EventType.PROVIDERS_UPDATED)
+    try:
+        async with asyncio.timeout(8):
+            while (reloaded := mass.get_provider(instance_id)) is None or reloaded is provider:
+                await changed.wait()
+                changed.clear()
+    finally:
+        unsubscribe()
+    updated = cast("StreamBlendProvider", reloaded)
+    await updated.discover_players()
+    assert [channel.name for channel in updated.inputs] == [
+        "Book",
+        "Rain",
+        "StreamBlend Ch 3 (Background)",
+        "Birds",
+    ]
+    assert not updated.mixer.ducker.settings.enabled
+    details = await updated.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+    async with aclosing(
+        mass.streams.audio.get_audio_source_stream(details, details.audio_format)
+    ) as stream:
+        async with asyncio.timeout(3):
+            assert not any(await anext(stream))
+        assert bool(updated.mixer.listening)
+    assert not updated.mixer.listening
+
+    async def decode(*_args: object) -> AsyncGenerator[bytes]:
+        while True:
+            yield SILENCE
+
+    monkeypatch.setattr(mass.streams, "get_stream", decode)
+    channel = updated.inputs[3]
+    await channel.play_media(PlayerMedia(uri="auto-resume"))
+    async with aclosing(updated.get_audio_stream(details)) as mix:
+        await anext(mix)
+    position = channel.elapsed_time
+    await asyncio.sleep(0.05)
+    assert channel.elapsed_time == position
+    async with aclosing(updated.get_audio_stream(details)) as mix:
+        await anext(mix)
+        assert channel.elapsed_time > position
+    await channel.stop()
+
+
+async def test_transport_and_disconnect(
+    mass: MusicAssistant, provider: StreamBlendProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exercise a fast decoder, immediate flush, seek isolation and reconnect."""
+    channel = provider.inputs[0]
+    reads: list[str] = []
+    closed: list[str] = []
+
+    async def decode(media: PlayerMedia, fmt: AudioFormat, player_id: str) -> AsyncGenerator[bytes]:
+        assert fmt.sample_rate == 48000
+        assert fmt.channels == 2
+        assert fmt.content_type == ContentType.PCM_S16LE
+        assert player_id == channel.protocol_id
+        try:
+            frame = (b"\x01\x00" if media.uri == "before" else b"\x02\x00") * 1920
+            while True:
+                reads.append(media.uri)
+                yield frame
+        finally:
+            closed.append(media.uri)
+
+    monkeypatch.setattr(mass.streams, "get_stream", decode)
+    details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+    await channel.play_media(PlayerMedia(uri="before"))
+    await asyncio.sleep(0)
+    assert not reads
+    assert channel.elapsed_time == 0
+    async with aclosing(provider.get_audio_stream(details)) as mix:
+        assert (await anext(mix))[0] == 1
+        await channel.pause()
+        assert 1 <= len(reads) <= 17
+        position = channel.elapsed_time
+        assert channel.channel.buffer.pop() is None
+        assert await anext(mix) == SILENCE
+        assert channel.elapsed_time == position
+        await channel.play_media(PlayerMedia(uri="after"))
+        assert closed == ["before"]
+        assert channel.elapsed_time == 0
+        assert (await anext(mix))[0] == 2
+        await channel.volume_mute(muted=True)
+        assert await anext(mix) == SILENCE
+        await channel.volume_mute(muted=False)
+    assert channel.playback_state == PlaybackState.PAUSED
+    position = channel.elapsed_time
+    async with aclosing(provider.get_audio_stream(details)) as mix:
+        assert await anext(mix) == SILENCE
+        assert channel.elapsed_time == position
+        await channel.play()
+        assert (await anext(mix))[0] == 2
+        await channel.stop()
+        assert await anext(mix) == SILENCE
+    assert closed == ["before", "after"]
+
+
+async def test_partial_frame_and_eof(
+    mass: MusicAssistant, provider: StreamBlendProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An uneven chunk boundary and zero-padding must not affect media time."""
+    channel = provider.inputs[0]
+    data = b"\x01\x00" * 2160
+
+    async def decode(*_args: object) -> AsyncGenerator[bytes]:
+        yield data[:13]
+        yield data[13:4000]
+        yield data[4000:]
+
+    monkeypatch.setattr(mass.streams, "get_stream", decode)
+    details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+    await channel.play_media(PlayerMedia(uri="finite"))
+    async with aclosing(provider.get_audio_stream(details)) as mix:
+        assert await anext(mix) == data[:3840]
+        assert await anext(mix) == data[3840:].ljust(3840, b"\x00")
+        assert await anext(mix) == SILENCE
+        assert channel.playback_state == PlaybackState.IDLE
+        assert channel.elapsed_time == 1080 / 48000
+
+
+async def test_group_loopback(mass: MusicAssistant, provider: StreamBlendProvider) -> None:
+    """A group's shared PCM URI must not hide a recursive source."""
+    mass.players.audio_sources.start("group", provider.output, provider.instance_id)
+    try:
+        with pytest.raises(PlayerCommandFailed, match="StreamBlend"):
+            await provider.inputs[0].play_media(
+                PlayerMedia(uri="shared", source_id="group", media_type=MediaType.FLOW_STREAM)
+            )
+    finally:
+        mass.players.audio_sources.end("group")
+
+
+async def test_config_limits(provider: StreamBlendProvider) -> None:
+    """Reject invalid API values before they can disable the audio clock."""
+    entries = {entry.key: entry for entry in await provider.get_config_entries()}
+    for key, invalid in (
+        ("channel_count", 1),
+        ("channel_count", 5),
+        ("ducking_attack_ms", 0),
+        ("ducking_release_ms", 0),
+        ("ducking_reduction_db", 1.0),
+    ):
+        with pytest.raises(InvalidConfigValueError):
+            entries[key].parse_value(invalid)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="MA decoding needs FFmpeg")
+async def test_two_queue_audio(
+    mass: MusicAssistant, provider: StreamBlendProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify both tones through MA's queues, FFmpeg and live-source PCM path."""
+    await mass.config.setup_provider("test")
+    library = mass.get_provider("test")
+    assert isinstance(library, MusicProvider)
+    book = await library.get_audiobook("0")
+    music = await library.get_track("0_0_0")
+
+    async def describe(item_id: str, media_type: MediaType) -> StreamDetails:
+        return StreamDetails(
+            provider="test",
+            item_id=item_id,
+            media_type=media_type,
+            audio_format=pcm_format(),
+            duration=60,
+            can_seek=True,
+            allow_seek=True,
+        )
+
+    async def tones(streamdetails: StreamDetails, seek_position: int = 0) -> AsyncGenerator[bytes]:
+        hz = 400 if streamdetails.media_type == MediaType.AUDIOBOOK else 850
+        wave = np.sin(np.arange(SAMPLE_RATE) * (2 * np.pi * hz / SAMPLE_RATE))
+        second = np.repeat((wave * 8000).astype("<i2"), 2).tobytes()
+        for _ in range(60 - seek_position):
+            yield second
+
+    monkeypatch.setattr(library, "get_stream_details", describe)
+    monkeypatch.setattr(library, "get_audio_stream", tones)
+    voice, background = provider.inputs
+    assert voice.player
+    assert background.player
+    first = mass.player_queues.get(voice.player.player_id)
+    second = mass.player_queues.get(background.player.player_id)
+    assert first
+    assert second
+    assert first.queue_id != second.queue_id
+    details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+    async with aclosing(
+        mass.streams.audio.get_audio_source_stream(details, pcm_format())
+    ) as stream:
+        await anext(stream)
+        await mass.player_queues.play_media(first.queue_id, book)
+        await mass.player_queues.play_media(second.queue_id, music)
+        async with asyncio.timeout(12):
+            while min(voice.elapsed_time, background.elapsed_time) < 0.25:
+                await anext(stream)
+        assert first.current_item
+        assert first.current_item.media_item
+        assert first.current_item.media_item.metadata.chapters == book.metadata.chapters
+        frame = await anext(stream)
+        speech, bed = tone_levels(frame)
+        assert speech > 1000
+        assert bed > 100
+        assert bed / speech == pytest.approx(10 ** (-12 / 20), abs=0.04)
+        await mass.player_queues.pause(first.queue_id)
+        held = voice.elapsed_time
+        music_start = background.elapsed_time
+        async with asyncio.timeout(5):
+            while background.elapsed_time < music_start + 1.5:
+                await anext(stream)
+        assert voice.elapsed_time == held
+        silent, recovered = tone_levels(await anext(stream))
+        assert silent < 10
+        assert recovered / bed == pytest.approx(10 ** (12 / 20), rel=0.04)
+        await mass.player_queues.stop(first.queue_id)
+        await mass.player_queues.stop(second.queue_id)
+
+
+def tone_levels(frame: bytes) -> tuple[float, float]:
+    """Measure the amplitudes at 400 and 850 Hz in a stereo output frame."""
+    left = np.frombuffer(frame[:FRAME_BYTES], dtype="<i2")[::2]
+    spectrum = 2 * np.abs(np.fft.rfft(left)) / len(left)
+    return float(spectrum[8]), float(spectrum[17])
+
+
+async def test_stop_during_seek(
+    mass: MusicAssistant, provider: StreamBlendProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A slow decoder close must not resurrect a seek superseded by stop."""
+    closing = asyncio.Event()
+    release = asyncio.Event()
+    opened: list[str] = []
+
+    async def decode(media: PlayerMedia, *_args: object) -> AsyncGenerator[bytes]:
+        opened.append(media.uri)
+        try:
+            while True:
+                yield SILENCE
+        finally:
+            closing.set()
+            await release.wait()
+
+    monkeypatch.setattr(mass.streams, "get_stream", decode)
+    player = provider.inputs[0]
+    details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+    await player.play_media(PlayerMedia(uri="initial"))
+    async with aclosing(provider.get_audio_stream(details)) as mix:
+        await anext(mix)
+        seek = asyncio.create_task(player.play_media(PlayerMedia(uri="seek")))
+        try:
+            await asyncio.wait_for(closing.wait(), 2)
+            await player.stop()
+        finally:
+            release.set()
+            await seek
+        await anext(mix)
+        assert opened == ["initial"]
+        assert player.playback_state == PlaybackState.IDLE
+
+
+async def test_unload_during_playback(
+    mass: MusicAssistant, provider: StreamBlendProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A provider reload releases blocked readers, even with multiple live consumers."""
+    closed: set[str] = set()
+
+    async def decode(media: PlayerMedia, *_args: object) -> AsyncGenerator[bytes]:
+        try:
+            while True:
+                yield SILENCE
+        finally:
+            closed.add(media.uri)
+
+    monkeypatch.setattr(mass.streams, "get_stream", decode)
+    for channel in provider.inputs:
+        await channel.play_media(PlayerMedia(uri=channel.protocol_id))
+    details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+    async with (
+        aclosing(provider.get_audio_stream(details)) as a,
+        aclosing(provider.get_audio_stream(details)) as b,
+    ):
+        await asyncio.gather(anext(a), anext(b))
+        await anext(a)
+        await mass.unload_provider(provider.instance_id)
+        assert closed == {channel.protocol_id for channel in provider.inputs}
+        for stream in (a, b):
+            with pytest.raises(StopAsyncIteration):
+                await anext(stream)
+    assert not provider.mixer.listening

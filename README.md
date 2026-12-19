@@ -1,0 +1,264 @@
+# StreamBlend
+
+StreamBlend mischt zwei bis vier Music-Assistant-Warteschlangen zu einer Live-Quelle.
+Ein Hörbuch auf Kanal 1 kann so zusammen mit Musik auf Kanal 2 über einen Lautsprecher
+oder eine Gruppe laufen. Beide Warteschlangen behalten ihre eigene Steuerung.
+
+**Status** · Version 0.1.0, Alpha für Music Assistant `2.12.0.dev2026121903` und Python 3.14.
+Das Projekt basiert auf der [offiziellen Community-Vorlage](https://github.com/music-assistant/community-provider-template).
+Die Domain ist `streamblend`. Der Provider läuft im MA-Server und nutzt dessen NumPy und FFmpeg.
+
+## Schnellstart mit der offiziellen Home-Assistant-Dev-App
+
+Sobald der Ordner `streamblend/` auf dem öffentlichen Branch `main` liegt, kannst du
+StreamBlend direkt aus GitHub laden. Dafür brauchst du weder einen Release noch eine
+Aufnahme in den Community-Katalog. Als zweiten Weg gibt es unten die lokale Test-App.
+**Verwende nur einen Testweg gleichzeitig.** Beide Testserver haben eigene Daten.
+
+1. Öffne in Home Assistant das [offizielle Music-Assistant-App-Repository](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmusic-assistant%2Fhome-assistant-addon).
+   Du kannst auch unter **Einstellungen → Apps → App installieren → ⋮ → Repositories**
+   die URL `https://github.com/music-assistant/home-assistant-addon` hinzufügen.
+2. Installiere **Music Assistant DEV SERVER**. Falls die experimentelle App fehlt,
+   aktiviere im Benutzerprofil den erweiterten Modus und aktualisiere den App-Store.
+3. Öffne die Konfiguration der Dev-App. Trage unter `provider_repo` genau
+   `vitals5/ma-provider-streamblend@main` ein. Lasse `server_repo` und `frontend_repo`
+   leer und den abgesicherten Modus aus. Speichere die Einstellungen.
+
+   ```yaml
+   log_level: info
+   server_repo: ""
+   frontend_repo: ""
+   provider_repo: "vitals5/ma-provider-streamblend@main"
+   safe_mode: false
+   ```
+
+4. Stoppe vor dem Start die normale Music-Assistant-App. Deaktiviere dort vorübergehend
+   Watchdog und Autostart, damit sie dieselben Netzwerkports nicht erneut belegt.
+   Starte **Music Assistant DEV SERVER**. Im Protokoll sollte
+   `Provider repository fetched` mit der geladenen Commit-ID stehen.
+5. Öffne die Weboberfläche der Dev-App, richte bei Bedarf das Administratorkonto ein
+   und folge [Schritt 3 zur Einrichtung in Music Assistant](#3-streamblend-in-music-assistant-hinzufügen).
+   Die Dev-App verwendet den mitgelieferten Nightly-Server. Bei jedem Neustart lädt
+   sie den aktuellen Stand von `main`. Für einen festen Stand kannst du hinter dem
+   `@` die vollständige Commit-ID angeben.
+6. Stoppe nach dem Test die Dev-App und starte deine bisherige MA-App wieder.
+   Stelle die bisherigen Watchdog- und Autostart-Einstellungen wieder her.
+
+[Dokumentation der offiziellen Dev-App](https://github.com/music-assistant/home-assistant-addon/blob/main/music_assistant_dev/README.md)
+
+## Alternative mit lokaler Test-App auf Home Assistant OS
+
+**Für den ersten Test benötigst du die Datei `StreamBlend-HAOS-Test.zip`.** Sie enthält
+eine lokale Home-Assistant-App mit dem offiziellen Music-Assistant-Server und StreamBlend.
+Die App verwendet eigene Daten. Deine bisherige MA-Bibliothek, Konten und Einstellungen
+werden weder übernommen noch ersetzt. StreamBlend ist noch nicht im Community-Katalog.
+Die normale Music-Assistant-App kann dieses ZIP nicht direkt importieren.
+
+### 1. Dateien auf Home Assistant kopieren
+
+1. Entpacke `StreamBlend-HAOS-Test.zip` auf deinem Computer. Du erhältst den Ordner
+   `streamblend_test`. Darin liegen `config.yaml`, `Dockerfile`, `DOCS.md`, `LICENSE`
+   und der Unterordner `streamblend`.
+2. Öffne in Home Assistant **Einstellungen → Apps → App installieren**. Installiere
+   bei Bedarf **Samba share**. Lege in der Konfiguration einen Samba-Benutzernamen
+   und ein Passwort fest, aktiviere die Freigabe `local_apps` und starte Samba.
+3. Öffne im Windows-Explorer `\\homeassistant.local\local_apps` oder im Mac-Finder
+   über **Gehe zu → Mit Server verbinden** die Adresse `smb://homeassistant.local/local_apps`.
+   Ersetze bei Bedarf `homeassistant.local` durch die IP-Adresse deines Home Assistant.
+   Melde dich mit den Samba-Zugangsdaten an. Bei älteren Versionen heißt die Freigabe
+   `addons`. Die Freigabe `app_configs` ist für einen anderen Zweck bestimmt.
+4. Kopiere den **gesamten Ordner** `streamblend_test` in die Freigabe.
+   Prüfe anschließend diesen Pfad auf genau eine Ordnerebene.
+
+   ```text
+   local_apps/
+   └── streamblend_test/
+       ├── config.yaml
+       ├── Dockerfile
+       ├── DOCS.md
+       ├── LICENSE
+       └── streamblend/
+           ├── manifest.json
+           └── …
+   ```
+
+### 2. Test-App installieren und starten
+
+1. Öffne **Einstellungen → Apps → App installieren → ⋮ → Nach Updates suchen**.
+   Lade die Seite bei Bedarf neu. Unter **Lokale Apps** öffnest du
+   **Music Assistant – StreamBlend Test** und klickst auf **Installieren**.
+   Unterstützt werden 64-Bit-Systeme mit AMD64 oder ARM64. Der erste Download
+   des Server-Images benötigt rund 750 MB und die Installation kann einige Minuten dauern.
+2. **Vor dem Start** unter **Einstellungen → Apps** die normale Music-Assistant-App
+   stoppen. Merke dir die bisherigen Schalter für Watchdog und automatischen Start
+   und schalte beide während des Tests aus. Beide Server nutzen dieselben Ports.
+   Die bisherige App bleibt installiert. Automationen mit MA können währenddessen ausfallen.
+3. Starte **Music Assistant – StreamBlend Test** und öffne das **Protokoll**.
+   Klicke auf **Weboberfläche öffnen** oder rufe im Heimnetz
+   [Music Assistant auf Port 8095](http://homeassistant.local:8095) auf.
+   Nutze bei Bedarf die IP-Adresse und ein privates Browserfenster.
+   Richte beim ersten Start direkt das Administratorkonto der Testinstanz ein.
+   Falls die Einrichtung abgelaufen ist, starte die Test-App neu.
+4. Lass die vorhandene Home-Assistant-Integration unverändert. Für diesen Test
+   steuerst du die Wiedergabe direkt in der Weboberfläche des Testservers.
+
+### 3. StreamBlend in Music Assistant hinzufügen
+
+1. Öffne **in Music Assistant** als Administrator **Einstellungen → Wiedergabegeräte →
+   Wiedergabegeräte-Support** (englisch **Settings → Players → Player support**).
+2. Klicke auf **Unterstützung für Wiedergabegerät hinzufügen**, suche nach
+   **StreamBlend** und füge den Anbieter einmal hinzu. Er ist ein Player-Provider.
+   Die Live-Quelle erscheint automatisch. Ein zweiter Eintrag unter Plugins ist unnötig.
+3. Prüfe in der Player-Auswahl, ob **StreamBlend Ch 1 (Primary)** und
+   **StreamBlend Ch 2 (Background)** erscheinen. Für den ersten Test genügen die Vorgaben.
+4. Richte auf dem Testserver deinen Lautsprecher und mindestens eine Musikquelle ein.
+   Für eigene Dateien kannst du über Samba in `media` einen Ordner `StreamBlend`
+   mit zwei eigenen Musikdateien anlegen. Füge in MA unter **Musikquellen** den Anbieter
+   **Local files** mit dem Pfad `/media/StreamBlend` und dem Inhaltstyp Musik hinzu.
+   Warte auf die Bibliothekssynchronisierung. Die Test-App liest `/media` nur lesend.
+5. Wähle **zuerst den echten Lautsprecher** als aktiven Player. Öffne **Live-Quellen**
+   und starte **StreamBlend Mix Output**. Solange kein Kanal spielt, hörst du Stille.
+   Wechsle dann in der Player-Auswahl zu Kanal 1 und starte die erste Datei.
+   Wechsle zu Kanal 2 und starte die zweite Datei. Pausiere Kanal 1 zur Kontrolle.
+   Die zweite Datei sollte weiterlaufen und nach kurzer Zeit lauter werden.
+
+### Hilfe und Rückkehr zur normalen App
+
+- **Lokale App fehlt** – Prüfe, ob `config.yaml` direkt unter `streamblend_test`
+  liegt. Unter **Einstellungen → System → Protokolle → Supervisor** findest du Ladefehler.
+- **Port belegt oder falsche Bibliothek** – Prüfe, ob die normale MA-App wirklich
+  gestoppt ist. Öffne Port 8095 in einem neuen privaten Fenster.
+- **StreamBlend fehlt** – Prüfe, ob die Test-App läuft und der Ordner mit
+  `streamblend/manifest.json` beim Installieren vorhanden war. Nach Dateiänderungen
+  die Test-App über ihr Menü neu bauen. Ein Neustart allein übernimmt keine neuen Dateien.
+- **Kein Ton** – Prüfe zuerst die direkte Wiedergabe einer Datei auf dem Lautsprecher.
+  Starte anschließend den Mix dort erneut und setze pausierte Eingänge fort.
+- **Test beenden** – Stoppe die Test-App, starte die normale MA-App und stelle ihre
+  ursprünglichen Watchdog- und Autostart-Einstellungen wieder her. Entferne bei Bedarf
+  nur die Test-App und danach ihren Ordner aus `local_apps`.
+
+Weitere Informationen findest du in den offiziellen Anleitungen für
+[lokale Apps](https://contributors.home-assistant.io/apps/first-app/) und
+[Samba share](https://github.com/home-assistant/apps/blob/master/samba/DOCS.md).
+
+## Aus dem Quellcode starten
+
+Für Home Assistant OS genügt das Test-ZIP. Um es selbst im Projektordner zu erzeugen,
+verwende `python3 scripts/package_haos.py StreamBlend-HAOS-Test.zip`.
+
+Öffne das Projekt im mitgelieferten Dev Container oder verwende unter Linux oder macOS
+[uv](https://docs.astral.sh/uv/), Git, einen C/C++-Compiler und FFmpeg ab Version 8.
+Der erste Start lädt den in `pyproject.toml` festgelegten Server und seine Abhängigkeiten.
+
+```sh
+uv sync --locked
+scripts/run.sh
+```
+
+Der Befehl startet einen Entwicklungsserver mit eigenen Daten in `.data/`.
+Öffne [Music Assistant](http://localhost:8095), lege beim ersten Start ein Konto an und
+füge unter den Player-Providern **StreamBlend** hinzu. Änderungen an den Einstellungen
+laden den Provider neu und unterbrechen laufende Streams.
+
+## Hörbuch mit Hintergrundmusik
+
+1. Wähle auf dem Zielplayer oder der Zielgruppe die Live-Quelle **StreamBlend Mix Output**.
+2. Spiele das Hörbuch auf **StreamBlend Ch 1 (Primary)** ab.
+3. Starte die Musik auf **StreamBlend Ch 2 (Background)**. Probiere zunächst Lautstärke 40.
+4. Steuere Kapitel, Pause und Sprünge über Kanal 1. Die Hintergrundmusik spielt weiter.
+   Die Lautstärke des Zielplayers regelt die gesamte Mischung.
+
+Wird ein Eingang zuerst gestartet, wartet er auf den ersten Hörer. MA kann dabei bis zu
+fünf Sekunden auf die Wiedergabebestätigung warten. Sobald der letzte Hörer
+die Verbindung trennt, stoppt der Takt. Standardmäßig bleiben die Eingänge beim erneuten
+Verbinden pausiert, bis du sie wieder startest. Mit ausgeschalteter Trennpause laufen
+zuvor aktive Eingänge bei der Rückkehr eines Hörers selbstständig weiter. Eine manuelle
+Pause bleibt erhalten. Stummschalten lässt die Wiedergabeposition weiterlaufen.
+
+Die Live-Quelle lässt sich weder auf einem eigenen Eingang noch über eine Gruppe mit
+einem solchen Eingang wiedergeben. Für synchronisierte Lautsprecher verwende eine von
+Music Assistant verwaltete Gruppe.
+
+## Einstellungen
+
+| Schlüssel | Vorgabe | Wirkung |
+| --- | --- | --- |
+| `channel_count` | 2 | Anzahl der Eingänge von 2 bis 4 |
+| `channel_names` | leer | Namen in Kanalreihenfolge, etwa `Hörbuch, Regen, , Wind`. Leere Felder behalten den Standardnamen. |
+| `ducking_enabled` | an | Kanal 1 senkt die übrigen Kanäle gemeinsam ab |
+| `ducking_threshold_db` | −35 dBFS | RMS-Schwelle nach Lautstärke und Stummschaltung von Kanal 1 |
+| `ducking_reduction_db` | −12 dB | Verbleibende Amplitude von etwa 25 % |
+| `ducking_attack_ms` | 50 ms | Zeit bis zur vollen Absenkung |
+| `ducking_hold_ms` | 400 ms | Haltezeit bei Sprechpausen |
+| `ducking_release_ms` | 1000 ms | Zeit bis zur normalen Lautstärke |
+| `pause_inputs_on_disconnect` | an | Nach Verbindungsabbruch auf manuelles Fortsetzen warten |
+
+## Audiopfad
+
+Der Provider kombiniert `PlayerProvider` und `AudioSourceMixin` nach dem
+[Sendspin-Muster des verwendeten Servers](https://github.com/music-assistant/server/blob/2.12.0.dev2026121903/music_assistant/providers/sendspin/provider.py).
+MA registriert für jedes `PlayerProtocol` einen Player mit Queue. Die Ausgabe ist eine
+nicht exklusive `AudioSource` mit `ProviderFeature.AUDIO_SOURCE`.
+
+- MA liefert 48 kHz Stereo als s16le. Pro Eingang begrenzen 15 Frames den aktiven
+  Puffer auf 300 ms. Ein voller Puffer stoppt das Nachlesen. Fehlende Daten ergeben Stille.
+- Ein gemeinsamer monotoner Takt verarbeitet alle 20 ms je 960 Stereo-Samplepaare in
+  Float32. Die Verstärkung beträgt `(volume / 100) ** 2`. Das Ducking wird innerhalb des
+  Frames interpoliert. Ein Stereo-Peak-Limiter begrenzt auf −0,5 dBFS vor der Ausgabe als s16le.
+- Der Player zählt tatsächlich verbrauchte Samplepaare. MA berücksichtigt den
+  Seek-Offset und die Abspielgeschwindigkeit. Bei Pause wird der aktive Puffer sofort
+  geleert. Nur beim Fortsetzen desselben Decoders werden ungelesene Samples wieder
+  eingesetzt. Stoppen, Titelwechsel und Seek verwerfen auch diesen Rest.
+- Jeder Hörer hält höchstens einen fertigen Frame vor. Ein langsamer Hörer kann
+  Frames verlieren. Puffer in MA, im Netzwerk und im Lautsprecher können die hörbare
+  Reaktion verzögern. StreamBlend kann bereits übertragene Samples nicht zurückholen.
+
+## Tests und Leistung
+
+```sh
+uv run pytest -q
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy
+uv run codespell
+uv run python -m scripts.benchmark --channels 2 --seconds 60
+uv run python -m scripts.benchmark --channels 4 --seconds 30
+```
+
+Die Integrationstests starten mit der offiziellen `mass`-Fixture einen lokalen MA-Server.
+Die Hörbuchtests und der Test mit zwei Testtönen benötigen FFmpeg. Ohne FFmpeg markiert
+pytest sie als übersprungen. Der Test mit zwei Tönen misst am Live-Ausgang 400 und 850 Hz.
+Er prüft die Kapitelinformationen und vergleicht den Pegel der Musik während der Sprache
+mit ihrem Pegel nach einer Pause.
+
+Der Benchmark läuft mit vorberechneten Stereo-Eingängen, Ducking und einem Hörer.
+Er zeigt die CPU-Zeit im Verhältnis zu einem Kern, die empfangenen Frames und die
+Abweichung vom Sollzeitpunkt des letzten Frames. Der erste Frame wird sofort ausgegeben.
+Decoder, Netzwerk und physische Player sind in dieser Messung nicht enthalten.
+
+## Ergänzender Praxistest für Entwickler
+
+1. Starte die beiden Benchmarks auf dem MA-Rechner. Für zwei Kanäle liegt das Ziel bei
+   weniger als 5 % eines CPU-Kerns. Bei 60 Sekunden werden 3.000 Frames erwartet.
+2. Öffne den Mix zunächst auf einem einzelnen Lautsprecher. Starte ein Hörbuch mit Kapiteln
+   und Musik auf getrennten Eingängen. Prüfe, ob die Musik in kurzen Sprechpausen leise bleibt.
+3. Pausiere das Hörbuch zehn Sekunden lang. Die Position auf Kanal 1 muss stehen bleiben,
+   während die Musik weiterläuft. Setze das Hörbuch fort und springe 30 Sekunden zurück.
+   Vergleiche die angezeigte Position mit dem gehörten Abschnitt.
+4. Öffne den Mix auf einem zweiten Ziel. Beende die Ausgabe auf dem ersten Ziel.
+   Die Wiedergabe auf dem zweiten Ziel muss weiterlaufen. Beende auch dort den Mix.
+   Sobald MA den letzten Stream geschlossen hat, müssen beide Eingänge pausieren.
+5. Verbinde das Ziel erneut. Starte bei aktivierter Trennpause beide Eingänge von Hand.
+   Prüfe anschließend dieselbe Abfolge mit deaktivierter Trennpause. Ein zuvor von Hand
+   pausierter Kanal muss in beiden Fällen pausiert bleiben.
+6. Wiederhole die Prüfung bei Bedarf mit deiner Lautsprechergruppe. Halte die MA-Version,
+   das Protokoll, die CPU und die beobachtete Verzögerung fest. Die hörbare Verzögerung
+   kann je nach Ausgabegerät höher sein als die Reaktionszeit des Mixers.
+
+## Veröffentlichung
+
+Das GitHub-Repository heißt `vitals5/ma-provider-streamblend`. Die CI prüft den
+Ordner `streamblend/`. Dieses Quellpaket ist für den lokalen Entwicklungsserver vorgesehen.
+Für die Aufnahme gelten die [Regeln des Community-Katalogs](https://github.com/music-assistant/community-catalog/blob/main/MAINTAINING.md#what-a-provider-needs).
+
+Lizenz · [Apache 2.0](LICENSE)

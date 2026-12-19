@@ -1,0 +1,17 @@
+{
+  "manifest": {
+    "name": "StreamBlend",
+    "description": "Mischt zwei bis vier unabhängige Warteschlangen zu einer Live-Quelle und senkt auf Wunsch die Hintergrundmusik automatisch ab."
+  },
+  "config_entries": {
+    "channel_count": {"label": "Anzahl der Eingangskanäle"},
+    "channel_names": {"label": "Kanalnamen", "description": "Namen durch Kommas trennen. Leere Einträge behalten den Standardnamen."},
+    "ducking_enabled": {"label": "Hintergrund bei aktivem Kanal 1 absenken"},
+    "ducking_threshold_db": {"label": "RMS-Schwelle für Kanal 1 (dBFS)"},
+    "ducking_reduction_db": {"label": "Absenkung des Hintergrunds (dB)"},
+    "ducking_attack_ms": {"label": "Absenkzeit (ms)"},
+    "ducking_hold_ms": {"label": "Haltezeit (ms)"},
+    "ducking_release_ms": {"label": "Rückkehr zur normalen Lautstärke (ms)"},
+    "pause_inputs_on_disconnect": {"label": "Eingänge nach Trennung des letzten Hörers pausieren", "description": "Bei deaktivierter Option läuft die Wiedergabe beim Wiederverbinden automatisch an derselben Stelle weiter."}
+  }
+}

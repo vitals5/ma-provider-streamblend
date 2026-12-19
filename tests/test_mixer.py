@@ -1,0 +1,149 @@
+"""Signal-level and scheduling checks independent of hardware."""
+
+import asyncio
+import time
+from contextlib import aclosing
+
+import numpy as np
+import pytest
+
+from streamblend.constants import FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, SILENCE
+from streamblend.mixer import AutoDucker, Ducking, MixerEngine
+
+
+async def test_two_sines() -> None:
+    """Compare every sample of both stereo channels with the mathematical sum."""
+    mixer = MixerEngine(2, Ducking(enabled=False))
+    t = np.arange(FRAME_SAMPLES) / SAMPLE_RATE
+    waves = [np.rint(8000 * np.sin(2 * np.pi * freq * t)).astype("<i2") for freq in (440, 880)]
+    for channel, wave in zip(mixer.channels, waves, strict=True):
+        await channel.buffer.put(np.repeat(wave, 2).tobytes())
+    actual = np.frombuffer(mixer.mix_frame(), dtype="<i2")
+    np.testing.assert_array_equal(actual, np.repeat(waves[0] + waves[1], 2))
+
+
+async def test_silence_gain_and_mute() -> None:
+    """Underruns freeze position, while mute suppresses output during playback."""
+    mixer = MixerEngine(2)
+    primary, background = mixer.channels
+    primary.volume = 50
+    stereo = np.tile(np.array([12000, -8000], dtype="<i2"), FRAME_SAMPLES)
+    background.buffer.pause()
+    await primary.buffer.put(stereo.tobytes())
+    np.testing.assert_array_equal(np.frombuffer(mixer.mix_frame(), "<i2"), stereo // 4)
+    assert primary.elapsed == 0.02
+    assert mixer.mix_frame() == SILENCE
+    assert primary.elapsed == 0.02
+    assert background.elapsed == 0
+    primary.muted = True
+    await primary.buffer.put(stereo.tobytes())
+    assert mixer.mix_frame() == bytes(3840)
+    assert primary.elapsed == 0.04
+
+
+@pytest.mark.parametrize("count", [2, 4])
+async def test_peak_limiter(count: int) -> None:
+    """Even coherent full-scale peaks keep their polarity and headroom."""
+    mixer = MixerEngine(count, Ducking(enabled=False))
+    stereo = np.tile(np.array([32767, -32768], dtype="<i2"), FRAME_SAMPLES)
+    for channel in mixer.channels:
+        await channel.buffer.put(stereo.tobytes())
+    result = np.frombuffer(mixer.mix_frame(), dtype="<i2").reshape(-1, 2)
+    assert np.all((result[:, 0] > 30900) & (result[:, 0] <= 30935))
+    assert np.all((result[:, 1] < -30900) & (result[:, 1] >= -30935))
+
+
+def test_ducking_timing() -> None:
+    """A -10 dBFS trigger reaches the target at 50 ms, holds 400 ms and releases in 1 s."""
+    ducker = AutoDucker(Ducking())
+    voice = np.full((FRAME_SAMPLES, 2), 10 ** (-10 / 20), dtype=np.float32)
+    floor = 10 ** (-12 / 20)
+    assert ducker.envelope(voice * 0.01) == 1
+    attack = np.concatenate([np.asarray(ducker.envelope(voice)).ravel() for _ in range(3)])
+    assert np.all(np.diff(attack) <= 0)
+    assert attack[2398] > floor
+    assert attack[2399] == pytest.approx(floor)
+    assert all(ducker.envelope(None) == pytest.approx(floor) for _ in range(20))
+    release = np.concatenate([np.asarray(ducker.envelope(None)).ravel() for _ in range(50)])
+    assert np.all(np.diff(release) >= 0)
+    assert release[23999] == pytest.approx((1 + floor) / 2, abs=1e-5)
+    assert release[-1] == pytest.approx(1, abs=1e-5)
+
+
+async def test_background_sidechain() -> None:
+    """Only channel one triggers and every background receives the same gain."""
+    mixer = MixerEngine(4)
+    # Separate the voice and the background by ear to isolate the contributions.
+    frame = SILENCE
+    for _ in range(4):
+        for i, channel in enumerate(mixer.channels):
+            await channel.buffer.put(
+                np.tile(
+                    np.array([15000, 0] if i == 0 else [0, 1000], dtype="<i2"), FRAME_SAMPLES
+                ).tobytes()
+            )
+        frame = mixer.mix_frame()
+    left, right = np.frombuffer(frame, "<i2")[-2:]
+    assert left == 15000
+    assert right == round(3000 * 10 ** (-12 / 20))
+
+
+async def test_shared_clock_and_idle() -> None:
+    """Two subscribers advance one clock, with no silent run-on after closing."""
+    mixer = MixerEngine(2)
+    primary = mixer.channels[0]
+    for _ in range(15):
+        await primary.buffer.put(SILENCE)
+    start = time.monotonic()
+    async with aclosing(mixer.stream()) as first, aclosing(mixer.stream()) as slow:
+        await asyncio.gather(anext(first), anext(slow))
+        for _ in range(6):
+            assert len(await anext(first)) == FRAME_BYTES
+        assert time.monotonic() - start >= 0.105
+        assert primary.elapsed <= time.monotonic() - start + 0.025
+        assert primary.elapsed >= 0.14
+        await first.aclose()
+        assert bool(mixer.listening)
+        assert await anext(slow) == SILENCE
+    assert not mixer.listening
+    elapsed = primary.elapsed
+    await asyncio.sleep(0.05)
+    assert primary.elapsed == elapsed
+    async with aclosing(mixer.stream()) as reopened:
+        assert await anext(reopened) == SILENCE
+        await mixer.close()
+        with pytest.raises(StopAsyncIteration):
+            await anext(reopened)
+
+
+async def test_repeated_reconnect() -> None:
+    """Reconnect repeatedly, including cancellation during a pending output request."""
+    mixer = MixerEngine(2)
+    for _ in range(50):
+        async with aclosing(mixer.stream()) as listener:
+            assert await anext(listener) == SILENCE
+            waiting = asyncio.create_task(anext(listener))
+            await asyncio.sleep(0)
+            waiting.cancel()
+            await asyncio.gather(waiting, return_exceptions=True)
+        assert not mixer.listening
+    assert all(task.get_name() != "streamblend-clock" for task in asyncio.all_tasks())
+
+
+async def test_limiter_release_across_silence() -> None:
+    """Recover without a step at the next frame and without attenuating a later item."""
+    mixer = MixerEngine(2, Ducking(enabled=False))
+    primary, background = mixer.channels
+    for channel in (primary, background):
+        await channel.buffer.put(b"\xff\x7f" * FRAME_SAMPLES * 2)
+    mixer.mix_frame()
+    quiet = np.full(FRAME_SAMPLES * 2, 10000, dtype="<i2").tobytes()
+    await primary.buffer.put(quiet)
+    ramp = np.frombuffer(mixer.mix_frame(), "<i2")[::2]
+    assert 4700 < ramp[0] < 4750
+    assert 5700 < ramp[-1] < 5750
+    assert np.abs(np.diff(ramp)).max() <= 2
+    for _ in range(10):
+        assert mixer.mix_frame() == SILENCE
+    await primary.buffer.put(quiet)
+    assert mixer.mix_frame() == quiet
