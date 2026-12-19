@@ -172,6 +172,28 @@ Der Befehl startet einen Entwicklungsserver mit eigenen Daten in `.data/`.
 füge unter den Player-Providern **StreamBlend** hinzu. Änderungen an den Einstellungen
 laden den Provider neu und unterbrechen laufende Streams.
 
+## Ausgabeprotokoll einmal pro Lautsprecher festlegen
+
+Wenn der Mix zuverlässig spielt, kannst du die bisherigen Einstellungen behalten.
+Bleibt ein Lautsprecher stumm oder stockt die Wiedergabe, kannst du ein funktionierendes
+Protokoll dauerhaft bevorzugen. Beim getesteten Bose SoundTouch spielte der Mix über DLNA
+flüssig, über Sendspin stockte er und über AirPlay blieb er stumm.
+
+1. Öffne in Music Assistant **Einstellungen → Player** und wähle den echten Lautsprecher.
+2. Suche unter **Protokolle** nach **Bevorzugtes Ausgabeprotokoll**
+   (Preferred output protocol). Die Auswahl erscheint nur bei mehreren Ausgabemöglichkeiten.
+3. Wähle das auf diesem Gerät getestete Protokoll, beim genannten Bose **DLNA**.
+   Speichere die Einstellung.
+4. Stoppe die laufende Ausgabe und starte **StreamBlend Mix Output** auf dem Lautsprecher
+   erneut. Setze bei Bedarf die Eingänge fort.
+
+Music Assistant berücksichtigt diese Wahl bei künftigen Starts für **alle Quellen auf
+diesem Gerät**. Ist das Protokoll nicht verfügbar, kann MA ein anderes wählen. In einer
+Gruppe hat das gemeinsame Protokoll Vorrang. Bei Stille oder Aussetzern kann MA eine
+Verbindung weiterhin als verfügbar einstufen. Der Mixer selbst erhält keine Rückmeldung
+darüber, was am Lautsprecher hörbar ist. Für die bisherige Auswahl stelle den vorherigen
+Wert wieder ein, zum Beispiel **Automatisch**.
+
 ## Hörbuch mit Hintergrundmusik
 
 1. Wähle auf dem Zielplayer oder der Zielgruppe die Live-Quelle **StreamBlend Mix Output**.
