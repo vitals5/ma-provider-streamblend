@@ -16,8 +16,8 @@ from music_assistant_models.errors import MediaNotFoundError
 from music_assistant.models.media_capabilities import AudioSourceMixin
 from music_assistant.models.player_provider import PlayerProvider
 
-from .constants import FRAME_MS, OUTPUT_ID, SILENCE
-from .mixer import AutoDucker, Ducking, MixerEngine
+from .constants import FRAME_MS, OUTPUT_ID, RAOP_PREROLL_MS, SILENCE
+from .mixer import AutoDucker, Ducking, MixerEngine, OutputBuffer
 from .player import VirtualInputPlayer
 from .source import mix_output_source, stream_details
 
@@ -34,8 +34,6 @@ if TYPE_CHECKING:
 
 SUPPORTED_FEATURES = {ProviderFeature.AUDIO_SOURCE}
 DEFAULTS = Ducking()
-# Leave room for real PCM within MA's 500 ms live source input burst.
-RAOP_PREROLL_MS = 400
 PRESETS = {
     "book": (100, 40, -12.0),
     "nature": (100, 50, -6.0),
@@ -460,10 +458,8 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
         """Advertise a continuous, non-seekable PCM stream."""
         return stream_details(self.instance_id, item_id, media_type)
 
-    def _needs_raop_preroll(self, details: StreamDetails) -> bool:
+    def _is_raop(self, details: StreamDetails) -> bool:
         """Match this particular MA request to its active AirPlay 1 receiver."""
-        if not self.get_config_value("raop_preroll", default=True):
-            return False
         for session in self.mass.players.audio_sources:
             if (
                 session.provider_instance_id != self.instance_id
@@ -488,15 +484,19 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
         self.logger.debug("StreamBlend Mix Output opened")
         peak = 0
         previous = None
+        raop = self._is_raop(streamdetails)
+        output = OutputBuffer(buffered=raop and self.get_config_value("raop_preroll", default=True))
+        resets = self.mixer.clock_resets
+        underruns = [ch.underruns for ch in self.mixer.channels]
+        started = time.monotonic()
         try:
-            if self._needs_raop_preroll(streamdetails):
-                # Prime the receiver before subscribing to the clock. Reading real
-                # frames faster would advance the book or drain another listener.
+            if output.buffered:
+                # Prime the receiver without advancing the shared playback position.
                 self.logger.info("StreamBlend AirPlay RAOP preroll %d ms", RAOP_PREROLL_MS)
                 for _ in range(RAOP_PREROLL_MS // FRAME_MS):
                     yield SILENCE
             first_listener = not self.mixer.listening
-            async with aclosing(self.mixer.stream()) as stream:
+            async with aclosing(self.mixer.stream(output)) as stream:
                 count = 0
                 first_frame = True
                 async for frame in stream:
@@ -529,6 +529,22 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
                         count = peak = 0
                     yield frame
         finally:
+            if raop:
+                self.logger.info(
+                    "StreamBlend AirPlay RAOP closed | buffered=%s duration=%.2fs live=%.2fs "
+                    "max_gap_ms=%.0f dropped=%d flushed=%d clock_resets=%d input_empty_ms=%s",
+                    output.buffered,
+                    time.monotonic() - started,
+                    output.delivered * FRAME_MS / 1000,
+                    output.max_gap * 1000,
+                    output.dropped,
+                    output.flushed,
+                    self.mixer.clock_resets - resets,
+                    [
+                        (ch.underruns - start) * FRAME_MS
+                        for ch, start in zip(self.mixer.channels, underruns, strict=True)
+                    ],
+                )
             self.logger.debug(
                 "StreamBlend Mix Output closed | cumulative dropped frames=%d clock resets=%d",
                 self.mixer.dropped_frames,

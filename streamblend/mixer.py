@@ -16,6 +16,8 @@ from .constants import (
     FRAME_BYTES,
     FRAME_MS,
     FRAME_SAMPLES,
+    MAX_RECOVERY_SECONDS,
+    RAOP_PREROLL_MS,
     SAMPLE_BYTES,
     SAMPLE_RATE,
     SILENCE,
@@ -35,6 +37,7 @@ class RingBuffer:
         if capacity < 1:
             raise ValueError("Buffer capacity must be positive")
         self._capacity = capacity
+        self._started = False
         self._frames: deque[bytes] = deque()
         self._resume: tuple[bytes, ...] | None = None
         self._writable = asyncio.Event()
@@ -60,11 +63,17 @@ class RingBuffer:
         """Return immediately even on underrun."""
         if not self._frames:
             return None
+        self._started = True
         frame = self._frames.popleft()
         self._writable.set()
         if not self._frames:
             self.drained.set()
         return frame
+
+    @property
+    def waiting_for_data(self) -> bool:
+        """Count starvation only after playback starts and outside a pause."""
+        return self._started and self._resume is None and not self._frames
 
     def pause(self) -> None:
         """Empty the live FIFO, preserving unread samples for this decoder only."""
@@ -82,6 +91,7 @@ class RingBuffer:
     def flush(self) -> None:
         """Discard all audio including any paused position."""
         self._resume = None
+        self._started = False
         self._frames.clear()
         self._writable.set()
         self.drained.set()
@@ -95,6 +105,7 @@ class Channel:
     volume: int = 100
     muted: bool = False
     consumed: int = 0
+    underruns: int = 0
 
     @property
     def elapsed(self) -> float:
@@ -104,6 +115,8 @@ class Channel:
     def read(self) -> NDArray[np.float32] | None:
         """Convert to normalized float stereo and apply perceptual gain."""
         if (frame := self.buffer.pop()) is None:
+            if self.buffer.waiting_for_data:
+                self.underruns += 1
             return None
         self.consumed += len(frame) // SAMPLE_BYTES
         if self.muted or self.volume == 0:
@@ -187,6 +200,19 @@ class PeakLimiter:
         return samples.astype("<i2").tobytes()
 
 
+class OutputBuffer(asyncio.Queue[bytes | None]):
+    """Bound the backlog separately for each listener without delaying the first frame."""
+
+    def __init__(self, *, buffered: bool = False) -> None:
+        """Retain up to 400 ms for buffered receivers and 80 ms otherwise."""
+        super().__init__(maxsize=(RAOP_PREROLL_MS if buffered else 80) // FRAME_MS)
+        self.buffered = buffered
+        self.dropped = 0
+        self.flushed = 0
+        self.delivered = 0
+        self.max_gap = 0.0
+
+
 class MixerEngine:
     """Mix each input once per tick, independent of the number of listeners."""
 
@@ -198,7 +224,7 @@ class MixerEngine:
         self.ducker = AutoDucker(ducking or Ducking())
         self.limiter = PeakLimiter()
         self.on_listening: Callable[[], None] | None = None
-        self._listeners: set[asyncio.Queue[bytes | None]] = set()
+        self._listeners: set[OutputBuffer] = set()
         self._clock: asyncio.Task[None] | None = None
         self._closed = False
         self.dropped_frames = 0
@@ -234,11 +260,12 @@ class MixerEngine:
     def flush_output(self) -> None:
         """Remove any already mixed frame awaiting delivery after transport changes."""
         for queue in self._listeners:
+            queue.flushed += queue.qsize()
             while not queue.empty():
                 queue.get_nowait()
 
     async def _run(self) -> None:
-        """Pace at 1x and rebase after stalls instead of emitting a catch-up burst."""
+        """Stay on the original timeline across brief scheduling delays."""
         period = FRAME_MS / 1000
         deadline = time.monotonic()
         while self._listeners:
@@ -247,26 +274,40 @@ class MixerEngine:
                 if queue.full():
                     queue.get_nowait()
                     self.dropped_frames += 1
+                    queue.dropped += 1
                 queue.put_nowait(frame)
             deadline += period
             now = time.monotonic()
-            if now - deadline >= period:
+            delay = deadline - now
+            if -MAX_RECOVERY_SECONDS <= delay < period / 2 and any(
+                q.buffered for q in self._listeners
+            ):
+                # Spend only elapsed time. Recover gradually within the input FIFO
+                # instead of losing the sender's lead on every delayed wake-up.
+                delay = period / 2
+            elif delay <= -period:
                 self.clock_resets += 1
                 deadline = now + period
-            await asyncio.sleep(deadline - now)
+                delay = period
+            await asyncio.sleep(delay)
 
-    async def stream(self) -> AsyncGenerator[bytes]:
+    async def stream(self, output: OutputBuffer | None = None) -> AsyncGenerator[bytes]:
         """Join at the live edge. A slow consumer cannot hold up another player."""
         if self._closed:
             return
-        queue: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=4)
+        queue = output if output is not None else OutputBuffer()
         self._listeners.add(queue)
         try:
             if self._clock is None:
                 if self.on_listening:
                     self.on_listening()
                 self._clock = asyncio.create_task(self._run(), name="streamblend-clock")
+            last = time.monotonic()
             while (frame := await queue.get()) is not None:
+                now = time.monotonic()
+                queue.max_gap = max(queue.max_gap, now - last)
+                last = now
+                queue.delivered += 1
                 yield frame
         finally:
             self._listeners.discard(queue)

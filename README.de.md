@@ -204,25 +204,38 @@ Wert wieder ein, zum Beispiel **Automatisch**.
 
 ### AirPlay-Test auf dem Entwicklungszweig
 
-Ab der Testfassung auf `main` gibt es unter **StreamBlend → Erweiterte Einstellungen
-anzeigen → Startpuffer für AirPlay 1 (RAOP)** einen Schalter. In der veröffentlichten
-Version 0.4.0 ist dieser Test noch nicht enthalten. Bei erkannten direkten RAOP-Verbindungen
-sendet StreamBlend einmalig 400 ms Stille vor dem Mix. Dadurch kann der Sender einen
-Vorsprung aufbauen. Das kann die hörbare Reaktion um rund 400 ms verzögern.
-Die Eingänge werden dabei nicht schneller gelesen. DLNA, AirPlay 2 und die
-Sendspin-Bridge bekommen diesen Vorlauf nicht.
+Auf `main` ist **StreamBlend → Erweiterte Einstellungen anzeigen → Puffer für
+AirPlay 1 (RAOP)** standardmäßig eingeschaltet. Version 0.4.0 enthält diese
+Option noch nicht. Beim Bose-Test mit reinem Startpuffer war die Ausgabe
+zunächst flüssig und stockte später. Die neue Fassung muss am Gerät noch geprüft werden.
 
-Der Schalter ist in der Testfassung eingeschaltet. Stoppe den Mix auf dem Lautsprecher
-und starte ihn neu. Im normalen Protokoll zeigt `StreamBlend AirPlay RAOP preroll
-400 ms`, dass der Vorlauf aktiv war. Für den Vergleich schalte ihn aus, speichere und
-starte den Mix erneut. Bleibe für beide Durchgänge bei AirPlay und vergleiche jeweils
-mindestens eine Minute derselben Aufnahme.
+Bei direktem AirPlay 1 erhält der Sender zunächst 400 ms Stille. Das kann die
+hörbare Reaktion um rund 400 ms verzögern. Stockt der Abruf kurz, bleiben bis zu
+400 ms gemischter Ton verfügbar. Der Puffer muss vor dem Start nicht voll sein.
+Gerät der gemeinsame Takt kurz in Rückstand, verteilt StreamBlend die fehlenden
+Frames auf mehrere Schritte. Es holt nur bereits verstrichene Zeit auf.
+Bei längeren Unterbrechungen setzt der Takt neu an. DLNA, AirPlay 2 und die
+Sendspin-Bridge bekommen keinen Vorlauf.
 
-Bei Aussetzern spiele denselben Titel zuerst direkt und danach über den Mix ab.
-Lass dabei Lautsprecher und Ausgabeprotokoll gleich. Stelle StreamBlend und den
-Ausgabeanbieter für diesen Vergleich auf **Debug**. Notiere die Uhrzeit eines
-Aussetzers und stoppe die Ausgabe, damit StreamBlend die Zähler protokolliert.
-Stelle anschließend die bisherigen Protokollstufen wieder ein.
+1. Starte den Mix auf dem Lautsprecher und lass ihn mindestens zwei Minuten laufen.
+   Notiere bei Aussetzern die Uhrzeit und ob beide Kanäle gleichzeitig stocken.
+2. **Stoppe die Ausgabe auf dem Lautsprecher.** Suche im normalen MA-Protokoll
+   nach `StreamBlend AirPlay RAOP closed`. Bei mehreren Einträgen zeigt `duration`
+   die Länge des jeweiligen Abrufs. `live` zählt den gelieferten Mix ohne Vorlauf.
+3. Für einen Vergleich schalte den Puffer aus, speichere und starte den Mix neu.
+   Lass Aufnahme, Gerät und Ausgabeprotokoll gleich.
+
+| Wert im Protokoll | Bedeutung für diesen Abruf |
+| --- | --- |
+| `max_gap_ms` | Längster Abstand zwischen zwei Lieferungen von StreamBlend an MA, einschließlich Wartezeiten beim Abnehmer |
+| `dropped` | Wegen eines vollen Ausgangspuffers verworfene 20-ms-Frames |
+| `flushed` | Bei einem Steuerbefehl oder Titelwechsel entfernte Frames |
+| `clock_resets` | Anzahl der Neustarts des gemeinsamen Takts nach Verzögerungen |
+| `input_empty_ms` | Fehlende Audiodaten je Eingang in Kanalreihenfolge, ohne Startwartezeit und Pause |
+
+Diese Werte beschreiben die Datenlieferung innerhalb des Servers. Bei weiteren
+Aussetzern kannst du für einen kurzen Vergleich den AirPlay-Anbieter auf **Debug**
+stellen. Stelle danach die vorherige Protokollstufe wieder ein.
 
 ## Eingänge mit dem Mix starten
 
@@ -321,6 +334,7 @@ oder einer Automation zuweisen.
 | `channel_names` | leer | Namen in Kanalreihenfolge, etwa `Hörbuch, Regen, , Wind`. Leere Felder behalten den Standardnamen. |
 | `preset` | custom | Vorlage einmalig beim Wechsel anwenden |
 | `target_player` | manual | Optionales Standardziel |
+| `raop_preroll` | an | Vorlauf und Ausgleich kurzer Verzögerungen bei direktem AirPlay 1 |
 | `auto_start_inputs` | an | Beim Start des Mixes gefüllte, nicht beendete Warteschlangen starten |
 | `allow_takeover` | aus | Andere Wiedergabe auf dem Standardziel unterbrechen |
 | `link_pause` | aus | Hintergrund mit Kanal 1 pausieren |
@@ -351,7 +365,8 @@ nicht exklusive `AudioSource` mit `ProviderFeature.AUDIO_SOURCE`.
   Seek-Offset und die Abspielgeschwindigkeit. Bei Pause wird der aktive Puffer sofort
   geleert. Nur beim Fortsetzen desselben Decoders werden ungelesene Samples wieder
   eingesetzt. Stoppen, Titelwechsel und Seek verwerfen auch diesen Rest.
-- Jeder Hörer puffert bis zu vier fertige Frames (80 ms). Ein langsamer Hörer kann
+- Jeder Hörer puffert bis zu vier fertige Frames (80 ms), mit aktivem RAOP-Puffer
+  bis zu 20 Frames (400 ms). Ein langsamer Hörer kann
   Frames verlieren. Puffer in MA, im Netzwerk und im Lautsprecher können die hörbare
   Reaktion verzögern. StreamBlend kann bereits übertragene Samples nicht zurückholen.
 

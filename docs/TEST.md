@@ -31,6 +31,9 @@ Wiedergabe derselben Datei auf demselben Lautsprecher prüfen.
 - [ ] **Speichern** · Pegel und Stummschaltung ändern. Dev-App neu starten und vergleichen.
 - [ ] **Ausgabe** · Sendspin und AirPlay getrennt testen. Bei Störungen zum funktionierenden
   Protokoll zurückkehren. Die globale Lautstärke dabei nicht erhöhen.
+- [ ] **Direktes AirPlay 1** · Mindestens zwei Minuten über RAOP hören. Bei Aussetzern
+  die Uhrzeit festhalten. Ausgabe stoppen, `StreamBlend AirPlay RAOP closed` prüfen und den
+  Vergleich mit ausgeschaltetem Puffer wiederholen.
 - [ ] **Dauerbetrieb** · Zwei Stunden mit Buch und Playlist hören. Im HA-App-Monitor
   CPU und RAM vor, während und nach der Wiedergabe vergleichen. Die Werte der gesamten
   App enthalten auch Decoder und andere Anbieter.

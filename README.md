@@ -128,18 +128,21 @@ all sources on that speaker. A group can override it. MA selects the protocol be
 it requests audio. StreamBlend cannot detect what you hear. Retest other protocols on
 your device. Successful server tests do not establish device compatibility.
 
-**AirPlay experiment on main** (after 0.4.0). Direct AirPlay 1 (RAOP) streams start
-with 400 ms of silence so the sender can build a small lead without accelerating
-the input queues. This can add about 400 ms of audible delay. DLNA, AirPlay 2 and
-the Sendspin bridge are unchanged. Toggle **AirPlay 1 (RAOP) startup buffer**
-in StreamBlend's advanced settings and restart the mix on the speaker for each
-comparison. The server log shows `StreamBlend AirPlay RAOP preroll 400 ms` when active.
-Hardware verification is pending.
+**AirPlay experiment on main** (after 0.4.0). The initial 400 ms lead alone
+helped at startup on the Bose, but playback later stuttered. With **AirPlay 1
+(RAOP) buffer** enabled, direct RAOP streams still begin with 400 ms of silence.
+The sender can now fall up to 400 ms behind on reads without losing frames.
+While such a listener is connected, the shared clock recovers gradually after
+brief scheduling delays, up to elapsed wall time. The lead can add about
+400 ms of latency. Hardware verification of this change is pending.
 
-For stuttering, compare the same track directly and through the mix on the same
-speaker with the same output protocol. Set both the output provider and StreamBlend
-to **Debug**, note the time of a gap and stop playback to capture the closing counters.
-A gap without a matching error in the normal log does not identify the cause.
+Play the mix for at least two minutes, note the time of any gaps and **stop the
+mix on the speaker**. Look for `StreamBlend AirPlay RAOP closed` in the normal
+server log. Each request reports its duration, live audio delivered without the
+lead, longest delivery gap in milliseconds, dropped and flushed frames, clock
+resets and missing input audio in milliseconds per channel. These measurements
+end at the provider's output. For comparison disable the buffer in advanced
+settings and restart the mix on the same speaker using the same recording.
 
 If there is no sound, check direct playback, the selected live source, input mute and volume.
 Start one track and wait 15 seconds. Set the **StreamBlend** provider log level to **Debug**.

@@ -699,6 +699,13 @@ async def test_raop_preroll_is_per_listener(
             assert not provider.mixer.listening
             assert channel.consumed == 0
             assert await anext(mix) == tone
+            # MA can stall the reader for longer than the standard four frames.
+            sequence = [bytes([n, 0]) * (FRAME_BYTES // 2) for n in range(1, 9)]
+            for frame in sequence:
+                await channel.buffer.put(frame)
+            async with asyncio.timeout(2):
+                await channel.buffer.drained.wait()
+                assert [await anext(mix) for _ in sequence] == sequence
         async with aclosing(provider.get_audio_stream(details)) as probe:
             assert await anext(probe) == SILENCE
         assert not provider.mixer.listening
@@ -768,6 +775,8 @@ async def test_raop_session_conversion(
                     break
                 silent_frames += len(frame) // 8
         assert "AirPlay RAOP preroll 400 ms" in caplog.text
+        assert "AirPlay RAOP closed | buffered=True" in caplog.text
+        assert "input_empty_ms=" in caplog.text
         assert abs(silent_frames - 17640) <= 882
         assert provider.mixer.channels[0].elapsed == 0.02
     finally:

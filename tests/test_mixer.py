@@ -3,12 +3,14 @@
 import asyncio
 import time
 from contextlib import aclosing
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from streamblend import mixer as mixer_module
 from streamblend.constants import FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, SILENCE
-from streamblend.mixer import AutoDucker, Ducking, MixerEngine
+from streamblend.mixer import AutoDucker, Ducking, MixerEngine, OutputBuffer
 
 
 async def test_two_sines() -> None:
@@ -170,3 +172,59 @@ async def test_fade_and_slow_listener() -> None:
         mixer.channels[0].buffer.flush()
         mixer.flush_output()
         assert await anext(stream) == SILENCE
+
+
+@pytest.mark.parametrize(
+    ("buffered", "stall", "resets"), [(True, 0.114, 0), (False, 0.114, 12), (True, 1.0, 12)]
+)
+async def test_mixer_scheduling_delays(
+    monkeypatch: pytest.MonkeyPatch, *, buffered: bool, stall: float, resets: int
+) -> None:
+    """Repeat a delayed wake-up every second without letting the book outrun wall time."""
+    mixer = MixerEngine(2)
+    output = OutputBuffer(buffered=buffered)
+    now = 0.0
+    ticks = 0
+
+    async def delayed_sleep(delay: float) -> None:
+        nonlocal ticks, now
+        ticks += 1
+        assert delay >= 0.01
+        await asyncio.sleep(0)
+        now += delay + (stall if ticks % 50 == 10 else 0)
+
+    monkeypatch.setattr(mixer_module, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(
+        mixer_module,
+        "asyncio",
+        SimpleNamespace(
+            sleep=delayed_sleep, create_task=asyncio.create_task, gather=asyncio.gather
+        ),
+    )
+    primary = mixer.channels[0]
+    async with aclosing(mixer.stream(output)) as stream:
+        for index in range(601):
+            await primary.buffer.put(SILENCE)
+            assert await anext(stream) == SILENCE
+            assert primary.elapsed == pytest.approx((index + 1) * 0.02)
+            assert primary.elapsed <= now + 0.02001
+        assert mixer.clock_resets == resets
+        assert now == pytest.approx(12 + resets * stall)
+        assert not output.dropped
+        assert not primary.underruns
+
+
+async def test_input_underrun_reporting() -> None:
+    """Ignore startup, pause and stop when counting missing input frames."""
+    mixer = MixerEngine(2)
+    primary = mixer.channels[0]
+    mixer.mix_frame()
+    await primary.buffer.put(SILENCE)
+    mixer.mix_frame()
+    mixer.mix_frame()
+    primary.buffer.pause()
+    mixer.mix_frame()
+    primary.buffer.flush()
+    mixer.mix_frame()
+    assert primary.underruns == 1
+    assert mixer.channels[1].underruns == 0

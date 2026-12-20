@@ -79,8 +79,8 @@
       "description": "0 pausiert ohne Ausblenden."
     },
     "raop_preroll": {
-      "label": "Startpuffer für AirPlay 1 (RAOP)",
-      "description": "Startet direkte RAOP-Streams mit 400 ms Stille, um ungleichmäßige Lieferung abzufangen. Das kann die Ausgabe verzögern. Nach einer Änderung den Mix neu starten."
+      "label": "Puffer für AirPlay 1 (RAOP)",
+      "description": "Gleicht kurze Verzögerungen bei direktem AirPlay 1 aus. Der Vorlauf kann die Wiedergabe um 400 ms verzögern. Nach einer Änderung den Mix neu starten."
     },
     "auto_start_inputs": {
       "label": "Eingänge mit dem Mix starten",
