@@ -1,19 +1,20 @@
 # Changes
 
-## Unreleased
+## 0.5.0 · Automatic input start and AirPlay playback
 
-- Fixed cumulative timing loss when short scheduling delays occur close
-  together during RAOP playback. The closing log includes the duration of
-  frames with a signal above −60 dBFS to help diagnose silence after a pause.
-- Selecting the mix on the first speaker now starts unfinished input queues
-  by default. Disable **Start input queues with the mix** for manual control.
-  Joining a running mix or reconnecting within a session preserves manual pauses.
-- Direct AirPlay 1 (RAOP) playback now retains up to 400 ms of pending frames
-  and recovers from short scheduling delays. The initial 400 ms lead alone
-  did not prevent stuttering on a Bose SoundTouch. A receiver retest is pending.
-- Added per-request RAOP delivery and input starvation counters to the standard
-  log when the output closes. The AirPlay 1 buffer switch controls both the
-  initial lead and the ongoing adjustments.
+- Selecting **StreamBlend Mix Output** on the first speaker now starts queued
+  items and resumes paused inputs. Empty and finished queues stay silent.
+  Disable **Start input queues with the mix** to keep manual control.
+- Joining a running mix or reconnecting within the same session preserves
+  manual pauses. A new selection also restarts inputs after MA releases them.
+- Direct AirPlay 1 (RAOP) playback now recovers from short scheduling delays
+  without losing time on repeated stalls. The optional buffer is on by default
+  and can add about 400 ms of latency.
+- The server log reports signal duration, delivery gaps, dropped frames, clock
+  resets and input underruns when a direct RAOP stream closes.
+- Tested on a Bose SoundTouch via DLNA and direct AirPlay 1 on Home Assistant OS.
+  The AirPlay mix ran for over 19 minutes without dropped frames or clock resets.
+  Both inputs started again after a ten-minute break. Sendspin bridge retest pending.
 
 ## 0.4.0 · First public release
 

@@ -6,7 +6,7 @@ StreamBlend mischt zwei bis vier Music-Assistant-Warteschlangen zu einer Live-Qu
 Ein Hörbuch auf Kanal 1 kann so zusammen mit Musik auf Kanal 2 über einen Lautsprecher
 oder eine Gruppe laufen. Beide Warteschlangen behalten ihre eigene Steuerung.
 
-**Status** · [Version 0.4.0](https://github.com/vitals5/ma-provider-streamblend/releases/tag/v0.4.0) ist die erste öffentliche Version. In MA ist sie als Alpha gekennzeichnet.
+**Status** · [Version 0.5.0](https://github.com/vitals5/ma-provider-streamblend/releases/tag/v0.5.0) ist in Music Assistant als Alpha gekennzeichnet.
 Automatisiert getestet mit Music Assistant 2.11.1 und `2.12.0.dev2026121903` unter Python 3.14.
 Das Projekt basiert auf der [offiziellen Community-Vorlage](https://github.com/music-assistant/community-provider-template).
 Die Domain ist `streamblend`. Der Provider läuft im MA-Server und nutzt dessen NumPy und FFmpeg.
@@ -52,7 +52,7 @@ Du kannst StreamBlend direkt aus GitHub laden. Als zweiten Weg gibt es unten die
 
 ## Alternative mit lokaler Test-App auf Home Assistant OS
 
-**Für den ersten Test benötigst du die Datei `StreamBlend-HAOS-Test.zip`.** Sie enthält
+Lade [StreamBlend-HAOS-Test.zip](https://github.com/vitals5/ma-provider-streamblend/releases/download/v0.5.0/StreamBlend-HAOS-Test.zip) herunter. Die Datei enthält
 eine lokale Home-Assistant-App mit dem offiziellen Music-Assistant-Server und StreamBlend.
 Die App verwendet eigene Daten. Deine bisherige MA-Bibliothek, Konten und Einstellungen
 werden weder übernommen noch ersetzt. StreamBlend ist noch nicht im Community-Katalog.
@@ -181,16 +181,16 @@ laden den Provider neu. Pegel, Timer und Absenkung kannst du während der Wieder
 
 Wenn der Mix zuverlässig spielt, kannst du die bisherigen Einstellungen behalten.
 Bleibt ein Lautsprecher stumm oder stockt die Wiedergabe, kannst du ein funktionierendes
-Protokoll dauerhaft bevorzugen. Im Test mit 0.4.0 auf Home Assistant OS liefen Hörbuch und Musik auf einem
-Bose SoundTouch über DLNA. Auch der Titelwechsel im Hintergrund wurde ausgelöst.
-Über direktes AirPlay (RAOP) war der Mix mit 0.4.0 hörbar, stockte aber.
-Nach der Rückkehr zu DLNA war die Wiedergabe wieder flüssig.
+Protokoll dauerhaft bevorzugen. Auf einem Bose SoundTouch mit Home Assistant OS
+funktionierten Hörbuch und Hintergrundmusik mit 0.5.0 über DLNA und direktes
+AirPlay 1 (RAOP). Über AirPlay spielte der Mix gut 19 Minuten ohne verworfene
+Audioblöcke oder Taktneustarts. Nach zehn Minuten Pause starteten beide Eingänge erneut.
 Bei 0.1.0 stockte der Ton über die Sendspin-Bridge. Der erneute Test dieser Route steht aus.
 
 1. Öffne in Music Assistant **Einstellungen → Player** und wähle den echten Lautsprecher.
 2. Suche unter **Protokolle** nach **Bevorzugtes Ausgabeprotokoll**
    (Preferred output protocol). Die Auswahl erscheint nur bei mehreren Ausgabemöglichkeiten.
-3. Wähle das auf diesem Gerät getestete Protokoll, beim genannten Bose **DLNA**.
+3. Wähle das auf diesem Gerät getestete Protokoll, beim genannten Bose **DLNA** oder **AirPlay**.
    Speichere die Einstellung.
 4. Stoppe die laufende Ausgabe und starte **StreamBlend Mix Output** auf dem Lautsprecher
    erneut. Setze bei Bedarf die Eingänge fort.
@@ -202,13 +202,10 @@ Verbindung weiterhin als verfügbar einstufen. Der Mixer selbst erhält keine R�
 darüber, was am Lautsprecher hörbar ist. Für die bisherige Auswahl stelle den vorherigen
 Wert wieder ein, zum Beispiel **Automatisch**.
 
-### AirPlay-Test auf dem Entwicklungszweig
+### AirPlay 1 einrichten und prüfen
 
-Auf `main` ist **StreamBlend → Erweiterte Einstellungen anzeigen → Puffer für
-AirPlay 1 (RAOP)** standardmäßig eingeschaltet. Version 0.4.0 enthält diese
-Option noch nicht. Im letzten Bose-Test blieb die Ausgabe nach längerer Pause
-stumm. Der Server lieferte in 35 Sekunden nur 28,42 Sekunden Mix. Die Korrektur
-für kurz aufeinanderfolgende Verzögerungen muss am Gerät noch geprüft werden.
+Unter **StreamBlend → Erweiterte Einstellungen anzeigen → Puffer für
+AirPlay 1 (RAOP)** ist der Puffer ab Version 0.5.0 standardmäßig eingeschaltet.
 
 Bei direktem AirPlay 1 erhält der Sender zunächst 400 ms Stille. Das kann die
 hörbare Reaktion um rund 400 ms verzögern. Stockt der Abruf kurz, bleiben bis zu
@@ -244,8 +241,8 @@ stellen. Stelle danach die vorherige Protokollstufe wieder ein.
 
 ## Eingänge mit dem Mix starten
 
-Auf `main` ist **Eingänge mit dem Mix starten** standardmäßig eingeschaltet.
-Version 0.4.0 enthält diese Option noch nicht. Du findest sie unter **Einstellungen →
+Ab Version 0.5.0 ist **Eingänge mit dem Mix starten** standardmäßig eingeschaltet.
+Du findest die Option unter **Einstellungen →
 Wiedergabegeräte → Wiedergabegeräte-Support → StreamBlend**.
 
 1. Wähle **StreamBlend Ch 1 (Primary)** und füge das Hörbuch zur Warteschlange hinzu.

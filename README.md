@@ -7,8 +7,8 @@ players to Music Assistant (MA). Each has its own queue, volume, mute and transp
 One shared live source sends their mix to a speaker or group. Lower the music automatically
 during speech, or mix everything at the levels you choose.
 
-**[0.4.0](https://github.com/vitals5/ma-provider-streamblend/releases/tag/v0.4.0)** · Python 3.14 · Apache 2.0 · Domain `streamblend`.
-This is the first public release. The provider is marked alpha in Music Assistant.
+**[0.5.0](https://github.com/vitals5/ma-provider-streamblend/releases/tag/v0.5.0)** · Python 3.14 · Apache 2.0 · Domain `streamblend`.
+The provider is marked alpha in Music Assistant.
 The test suite passed on MA 2.11.1 and 2.12.0.dev2026121903.
 It runs inside MA and uses the server's NumPy and FFmpeg.
 
@@ -44,16 +44,17 @@ flowchart LR
 ![Live sources on the selected demo player, with StreamBlend Mix Output](docs/live-source.png)
 
 To return to normal use, stop the dev app and restore the usual MA app, watchdog and
-auto-start settings. The regular app cannot import the test ZIP. A separate local app
-can also be built with `python3 scripts/package_haos.py StreamBlend-HAOS-Test.zip`.
+auto-start settings. The [test ZIP](https://github.com/vitals5/ma-provider-streamblend/releases/download/v0.5.0/StreamBlend-HAOS-Test.zip)
+is a separate local app. The regular app cannot import it. To build it yourself,
+run `python3 scripts/package_haos.py StreamBlend-HAOS-Test.zip`.
 See [local app instructions in German](README.de.md#alternative-mit-lokaler-test-app-auf-home-assistant-os).
 
 [See the two input players on the Discover page](docs/inputs.png).
 
 ## Start input queues with the mix
 
-On `main`, **Start input queues with the mix** is enabled by default. This option is
-not included in 0.4.0. Queue a book on channel 1 and music on channel 2, then select
+**Start input queues with the mix** is enabled by default in 0.5.0.
+Queue a book on channel 1 and music on channel 2, then select
 **StreamBlend Mix Output** on your speaker. Each new selection on the first speaker
 starts queued items and resumes paused inputs, including ones you paused manually.
 Empty and finished queues stay silent. Running inputs continue uninterrupted.
@@ -119,23 +120,20 @@ A preset can raise the volume. It never unmutes a channel or turns on the timer.
 
 | Output | Observed on one Bose SoundTouch |
 | --- | --- |
-| DLNA | 0.4.0 confirmed on Home Assistant OS with an audiobook and a background playlist. MA started the next background track. |
+| DLNA | Audiobook and background music played on Home Assistant OS with 0.4.0 and 0.5.0. |
 | Sendspin via AirPlay bridge | Gaps and delayed start on 0.1.0. Retest pending. |
-| Direct AirPlay / RAOP | Audible with stuttering on 0.4.0. Playback was smooth after switching back to DLNA. |
+| Direct AirPlay 1 / RAOP | Playback confirmed with 0.5.0. The mix ran for over 19 minutes without dropped frames or clock resets. Both inputs restarted after a ten-minute break. |
 
 Choose a working **Preferred output protocol** in the speaker's settings. This affects
 all sources on that speaker. A group can override it. MA selects the protocol before
 it requests audio. StreamBlend cannot detect what you hear. Retest other protocols on
 your device. Successful server tests do not establish device compatibility.
 
-**AirPlay experiment on main** (after 0.4.0). The initial 400 ms lead alone
-helped at startup on the Bose, but playback later stuttered. With **AirPlay 1
-(RAOP) buffer** enabled, direct RAOP streams still begin with 400 ms of silence.
-The sender can now fall up to 400 ms behind on reads without losing frames.
-When scheduling delays of up to 200 ms occur close together, the shared clock
-delivers up to four overdue frames per pass, bounded by elapsed wall time.
-The lead can add about 400 ms of latency. A retest after a long pause on the
-Bose SoundTouch is pending.
+**AirPlay 1 (RAOP) buffer** is enabled by default. Direct RAOP streams start
+with 400 ms of silence, which can add about 400 ms of latency. StreamBlend can
+hold up to 400 ms of audio if the sender falls behind on reads. When scheduling
+delays of up to 200 ms occur close together, the shared clock delivers up to
+four overdue frames per pass, bounded by elapsed wall time.
 
 Play the mix for at least two minutes, note the time of any gaps and **stop the
 mix on the speaker**. Look for `StreamBlend AirPlay RAOP closed` in the normal

@@ -1,4 +1,4 @@
-# StreamBlend auf `main` · Praxistest
+# StreamBlend 0.5.0 · Praxistest
 
 Halte MA-Version, StreamBlend-Commit, Gerät und Ausgabeprotokoll fest. Starte mit
 geringer Lautsprecherlautstärke und möglichst kurzen Titeln. Zum Vergleich die direkte
@@ -49,7 +49,7 @@ Keine vollständigen Protokolle, Medienadressen oder Zugangsdaten veröffentlich
 - [ ] Review the hardware results, privacy, CI and [catalog rules](https://github.com/music-assistant/.github/blob/main/COMMUNITY_CATALOG_RULES.md).
 - [ ] Confirm the release commit, update the version and release notes if necessary.
 - [ ] Publish a regular GitHub release with a matching semantic version tag, e.g.
-  `v0.4.0`. Include tested versions and remaining device limitations.
+  `v0.5.0`. Include tested versions and remaining device limitations.
 - [ ] The owner or code owner submits the [official form](https://github.com/music-assistant/community-catalog/issues/new?template=submit-provider.yml)
   for `vitals5/ma-provider-streamblend`, folder `streamblend`. Leave the prefix empty
   and moving from the server unchecked. Confirm ownership and reading the rules personally.

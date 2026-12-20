@@ -1,6 +1,6 @@
 [project]
 name = "ma-provider-streamblend"
-version = "0.4.0"
+version = "0.5.0"
 description = "Mix two to four Music Assistant queues into one live audio source"
 license = "Apache-2.0"
 requires-python = ">=3.14"

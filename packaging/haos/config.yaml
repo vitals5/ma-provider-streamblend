@@ -1,6 +1,6 @@
 name: "Music Assistant – StreamBlend Test"
 description: "Separater Music-Assistant-Testserver mit StreamBlend. Vor dem Start die normale Music-Assistant-App stoppen."
-version: "0.4.0"
+version: "0.5.0"
 slug: streamblend_test
 arch:
   - amd64
