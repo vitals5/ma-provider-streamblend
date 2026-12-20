@@ -183,8 +183,9 @@ Wenn der Mix zuverlässig spielt, kannst du die bisherigen Einstellungen behalte
 Bleibt ein Lautsprecher stumm oder stockt die Wiedergabe, kannst du ein funktionierendes
 Protokoll dauerhaft bevorzugen. Im Test mit 0.4.0 auf Home Assistant OS liefen Hörbuch und Musik auf einem
 Bose SoundTouch über DLNA. Auch der Titelwechsel im Hintergrund wurde ausgelöst.
-Bei 0.1.0 stockte der Ton über die Sendspin-Bridge und blieb über direktes AirPlay stumm.
-Für diese beiden Protokolle steht der erneute Gerätetest noch aus.
+Über direktes AirPlay (RAOP) war der Mix mit 0.4.0 hörbar, stockte aber.
+Nach der Rückkehr zu DLNA war die Wiedergabe wieder flüssig.
+Bei 0.1.0 stockte der Ton über die Sendspin-Bridge. Der erneute Test dieser Route steht aus.
 
 1. Öffne in Music Assistant **Einstellungen → Player** und wähle den echten Lautsprecher.
 2. Suche unter **Protokolle** nach **Bevorzugtes Ausgabeprotokoll**
@@ -200,6 +201,12 @@ Gruppe hat das gemeinsame Protokoll Vorrang. Bei Stille oder Aussetzern kann MA 
 Verbindung weiterhin als verfügbar einstufen. Der Mixer selbst erhält keine Rückmeldung
 darüber, was am Lautsprecher hörbar ist. Für die bisherige Auswahl stelle den vorherigen
 Wert wieder ein, zum Beispiel **Automatisch**.
+
+Bei Aussetzern spiele denselben Titel zuerst direkt und danach über den Mix ab.
+Lass dabei Lautsprecher und Ausgabeprotokoll gleich. Stelle StreamBlend und den
+Ausgabeanbieter für diesen Vergleich auf **Debug**. Notiere die Uhrzeit eines
+Aussetzers und stoppe die Ausgabe, damit StreamBlend die Zähler protokolliert.
+Stelle anschließend die bisherigen Protokollstufen wieder ein.
 
 ## Hörbuch mit Hintergrundmusik
 

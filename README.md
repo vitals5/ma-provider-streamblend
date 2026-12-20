@@ -108,12 +108,17 @@ A preset can raise the volume. It never unmutes a channel or turns on the timer.
 | --- | --- |
 | DLNA | 0.4.0 confirmed on Home Assistant OS with an audiobook and a background playlist. MA started the next background track. |
 | Sendspin via AirPlay bridge | Gaps and delayed start on 0.1.0. Retest pending. |
-| Direct AirPlay / RAOP | Silent despite a nonzero mix on 0.1.0. Retest pending. |
+| Direct AirPlay / RAOP | Audible with stuttering on 0.4.0. Playback was smooth after switching back to DLNA. |
 
 Choose a working **Preferred output protocol** in the speaker's settings. This affects
 all sources on that speaker. A group can override it. MA selects the protocol before
 it requests audio. StreamBlend cannot detect what you hear. Retest other protocols on
 your device. Successful server tests do not establish device compatibility.
+
+For stuttering, compare the same track directly and through the mix on the same
+speaker with the same output protocol. Set both the output provider and StreamBlend
+to **Debug**, note the time of a gap and stop playback to capture the closing counters.
+A gap without a matching error in the normal log does not identify the cause.
 
 If there is no sound, check direct playback, the selected live source, input mute and volume.
 Start one track and wait 15 seconds. Set the **StreamBlend** provider log level to **Debug**.
