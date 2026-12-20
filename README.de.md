@@ -6,7 +6,8 @@ StreamBlend mischt zwei bis vier Music-Assistant-Warteschlangen zu einer Live-Qu
 Ein Hörbuch auf Kanal 1 kann so zusammen mit Musik auf Kanal 2 über einen Lautsprecher
 oder eine Gruppe laufen. Beide Warteschlangen behalten ihre eigene Steuerung.
 
-**Status** · Version 0.4.0, Testfassung für Music Assistant `2.12.0.dev2026121903` und Python 3.14.
+**Status** · [Version 0.4.0](https://github.com/vitals5/ma-provider-streamblend/releases/tag/v0.4.0) ist die erste öffentliche Version. In MA ist sie als Alpha gekennzeichnet.
+Automatisiert getestet mit Music Assistant 2.11.1 und `2.12.0.dev2026121903` unter Python 3.14.
 Das Projekt basiert auf der [offiziellen Community-Vorlage](https://github.com/music-assistant/community-provider-template).
 Die Domain ist `streamblend`. Der Provider läuft im MA-Server und nutzt dessen NumPy und FFmpeg.
 
@@ -15,9 +16,7 @@ Bei bereits installierter Dev-App mit `@main` genügt ein Neustart. Prüfe danac
 
 ## Schnellstart mit der offiziellen Home-Assistant-Dev-App
 
-Sobald der Ordner `streamblend/` auf dem öffentlichen Branch `main` liegt, kannst du
-StreamBlend direkt aus GitHub laden. Dafür brauchst du weder einen Release noch eine
-Aufnahme in den Community-Katalog. Als zweiten Weg gibt es unten die lokale Test-App.
+Du kannst StreamBlend direkt aus GitHub laden. Als zweiten Weg gibt es unten die lokale Test-App.
 **Verwende nur einen Testweg gleichzeitig.** Beide Testserver haben eigene Daten.
 
 1. Öffne in Home Assistant das [offizielle Music-Assistant-App-Repository](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmusic-assistant%2Fhome-assistant-addon).
@@ -182,8 +181,10 @@ laden den Provider neu. Pegel, Timer und Absenkung kannst du während der Wieder
 
 Wenn der Mix zuverlässig spielt, kannst du die bisherigen Einstellungen behalten.
 Bleibt ein Lautsprecher stumm oder stockt die Wiedergabe, kannst du ein funktionierendes
-Protokoll dauerhaft bevorzugen. Beim getesteten Bose SoundTouch spielte der Mix über DLNA
-flüssig, über Sendspin stockte er und über AirPlay blieb er stumm.
+Protokoll dauerhaft bevorzugen. Im Test mit 0.4.0 auf Home Assistant OS liefen Hörbuch und Musik auf einem
+Bose SoundTouch über DLNA. Auch der Titelwechsel im Hintergrund wurde ausgelöst.
+Bei 0.1.0 stockte der Ton über die Sendspin-Bridge und blieb über direktes AirPlay stumm.
+Für diese beiden Protokolle steht der erneute Gerätetest noch aus.
 
 1. Öffne in Music Assistant **Einstellungen → Player** und wähle den echten Lautsprecher.
 2. Suche unter **Protokolle** nach **Bevorzugtes Ausgabeprotokoll**

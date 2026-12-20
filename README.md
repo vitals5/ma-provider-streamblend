@@ -7,8 +7,9 @@ players to Music Assistant (MA). Each has its own queue, volume, mute and transp
 One shared live source sends their mix to a speaker or group. Lower the music automatically
 during speech, or mix everything at the levels you choose.
 
-**0.4.0 test build** · Python 3.14 · Apache 2.0 · Domain `streamblend`.
-This community player provider is awaiting hardware testing before submission.
+**[0.4.0](https://github.com/vitals5/ma-provider-streamblend/releases/tag/v0.4.0)** · Python 3.14 · Apache 2.0 · Domain `streamblend`.
+This is the first public release. The provider is marked alpha in Music Assistant.
+The test suite passed on MA 2.11.1 and 2.12.0.dev2026121903.
 It runs inside MA and uses the server's NumPy and FFmpeg.
 
 ```mermaid
@@ -103,11 +104,11 @@ A preset can raise the volume. It never unmutes a channel or turns on the timer.
 
 ## Compatibility and support
 
-| Output | Observed on one Bose SoundTouch with the earlier build |
+| Output | Observed on one Bose SoundTouch |
 | --- | --- |
-| DLNA | Both inputs audible |
-| Sendspin via AirPlay bridge | Gaps and delayed start |
-| Direct AirPlay / RAOP | Silent despite a nonzero mix |
+| DLNA | 0.4.0 confirmed on Home Assistant OS with an audiobook and a background playlist. MA started the next background track. |
+| Sendspin via AirPlay bridge | Gaps and delayed start on 0.1.0. Retest pending. |
+| Direct AirPlay / RAOP | Silent despite a nonzero mix on 0.1.0. Retest pending. |
 
 Choose a working **Preferred output protocol** in the speaker's settings. This affects
 all sources on that speaker. A group can override it. MA selects the protocol before

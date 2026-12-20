@@ -1,6 +1,6 @@
 # Changes
 
-## 0.4.0 · Candidate for hardware testing
+## 0.4.0 · First public release
 
 - Fixed automatic queue transitions on independent inputs, including the second
   background track. Added support for MA 2.11 player IDs.
@@ -10,6 +10,8 @@
   and timer options no longer restarts the provider.
 - Added a four-frame output queue, dropped-frame and clock counters, debug-only
   signal reports, English and German guides, and a Home Assistant script example.
+- Verified audiobook and background playback over DLNA on a Bose SoundTouch with
+  Home Assistant OS. MA started the next background track without the enqueue error.
 - Known limitation: the output protocol and downstream buffering are controlled by
   Music Assistant and the speaker. Retesting AirPlay and Sendspin is pending.
 
