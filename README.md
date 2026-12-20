@@ -115,6 +115,14 @@ all sources on that speaker. A group can override it. MA selects the protocol be
 it requests audio. StreamBlend cannot detect what you hear. Retest other protocols on
 your device. Successful server tests do not establish device compatibility.
 
+**AirPlay experiment on main** (after 0.4.0). Direct AirPlay 1 (RAOP) streams start
+with 400 ms of silence so the sender can build a small lead without accelerating
+the input queues. This can add about 400 ms of audible delay. DLNA, AirPlay 2 and
+the Sendspin bridge are unchanged. Toggle **AirPlay 1 (RAOP) startup buffer**
+in StreamBlend's advanced settings and restart the mix on the speaker for each
+comparison. Debug output shows `StreamBlend AirPlay RAOP preroll 400 ms` when active.
+Hardware verification is pending.
+
 For stuttering, compare the same track directly and through the mix on the same
 speaker with the same output protocol. Set both the output provider and StreamBlend
 to **Debug**, note the time of a gap and stop playback to capture the closing counters.

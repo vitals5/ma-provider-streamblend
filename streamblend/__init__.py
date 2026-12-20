@@ -16,7 +16,7 @@ from music_assistant_models.errors import MediaNotFoundError
 from music_assistant.models.media_capabilities import AudioSourceMixin
 from music_assistant.models.player_provider import PlayerProvider
 
-from .constants import FRAME_MS, OUTPUT_ID
+from .constants import FRAME_MS, OUTPUT_ID, SILENCE
 from .mixer import AutoDucker, Ducking, MixerEngine
 from .player import VirtualInputPlayer
 from .source import mix_output_source, stream_details
@@ -34,6 +34,8 @@ if TYPE_CHECKING:
 
 SUPPORTED_FEATURES = {ProviderFeature.AUDIO_SOURCE}
 DEFAULTS = Ducking()
+# Leave room for real PCM within MA's 500 ms live source input burst.
+RAOP_PREROLL_MS = 400
 PRESETS = {
     "book": (100, 40, -12.0),
     "nature": (100, 50, -6.0),
@@ -109,6 +111,7 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
                 options=choices,
             ),
             _toggle("allow_takeover", default=False, advanced=True),
+            _toggle("raop_preroll", default=True, advanced=True),
             _toggle("ducking_enabled", default=DEFAULTS.enabled),
             _toggle("pause_inputs_on_disconnect", default=True),
             _toggle("link_pause", default=False),
@@ -388,6 +391,25 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
         """Advertise a continuous, non-seekable PCM stream."""
         return stream_details(self.instance_id, item_id, media_type)
 
+    def _needs_raop_preroll(self, details: StreamDetails) -> bool:
+        """Match this particular MA request to its active AirPlay 1 receiver."""
+        if not self.get_config_value("raop_preroll", default=True):
+            return False
+        for session in self.mass.players.audio_sources:
+            if (
+                session.provider_instance_id != self.instance_id
+                or session.streamdetails is not details
+            ):
+                continue
+            player = self.mass.players.get_player(session.player_id)
+            output = player.resolve_output_protocol() if player else None
+            if output is None or output.provider.domain != "airplay":
+                return False
+            # MA's AirPlay provider exposes StreamingProtocol as an IntEnum.
+            # Do not import its optional dependencies or guess on unknown routes.
+            return getattr(getattr(output, "protocol", None), "name", None) == "RAOP"
+        return False
+
     async def get_audio_stream(
         self, streamdetails: StreamDetails, seek_position: int = 0
     ) -> AsyncGenerator[bytes]:
@@ -398,6 +420,12 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
         peak = 0
         previous = None
         try:
+            if self._needs_raop_preroll(streamdetails):
+                # Prime the receiver before subscribing to the clock. Reading real
+                # frames faster would advance the book or drain another listener.
+                self.logger.debug("StreamBlend AirPlay RAOP preroll %d ms", RAOP_PREROLL_MS)
+                for _ in range(RAOP_PREROLL_MS // FRAME_MS):
+                    yield SILENCE
             async with aclosing(self.mixer.stream()) as stream:
                 count = 0
                 async for frame in stream:

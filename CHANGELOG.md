@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- Added a switchable 400 ms silent lead for direct AirPlay 1 (RAOP) sessions
+  after a Bose SoundTouch test reported stuttering with the live mix. The
+  change still needs testing on the receiver.
+
 ## 0.4.0 · First public release
 
 - Fixed automatic queue transitions on independent inputs, including the second

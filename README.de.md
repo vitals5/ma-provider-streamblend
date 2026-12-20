@@ -202,6 +202,22 @@ Verbindung weiterhin als verfügbar einstufen. Der Mixer selbst erhält keine R�
 darüber, was am Lautsprecher hörbar ist. Für die bisherige Auswahl stelle den vorherigen
 Wert wieder ein, zum Beispiel **Automatisch**.
 
+### AirPlay-Test auf dem Entwicklungszweig
+
+Ab der Testfassung auf `main` gibt es unter **StreamBlend → Erweiterte Einstellungen
+anzeigen → Startpuffer für AirPlay 1 (RAOP)** einen Schalter. In der veröffentlichten
+Version 0.4.0 ist dieser Test noch nicht enthalten. Bei erkannten direkten RAOP-Verbindungen
+sendet StreamBlend einmalig 400 ms Stille vor dem Mix. Dadurch kann der Sender einen
+Vorsprung aufbauen. Das kann die hörbare Reaktion um rund 400 ms verzögern.
+Die Eingänge werden dabei nicht schneller gelesen. DLNA, AirPlay 2 und die
+Sendspin-Bridge bekommen diesen Vorlauf nicht.
+
+Der Schalter ist in der Testfassung eingeschaltet. Stoppe den Mix auf dem Lautsprecher
+und starte ihn neu. Bei aktiviertem Debug-Log zeigt `StreamBlend AirPlay RAOP preroll
+400 ms`, dass der Vorlauf aktiv war. Für den Vergleich schalte ihn aus, speichere und
+starte den Mix erneut. Bleibe für beide Durchgänge bei AirPlay und vergleiche jeweils
+mindestens eine Minute derselben Aufnahme.
+
 Bei Aussetzern spiele denselben Titel zuerst direkt und danach über den Mix ab.
 Lass dabei Lautsprecher und Ausgabeprotokoll gleich. Stelle StreamBlend und den
 Ausgabeanbieter für diesen Vergleich auf **Debug**. Notiere die Uhrzeit eines

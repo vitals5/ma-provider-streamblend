@@ -77,6 +77,10 @@
     "fade_seconds": {
       "label": "Ausblendzeit vor dem Einschlafen (Sekunden)",
       "description": "0 pausiert ohne Ausblenden."
+    },
+    "raop_preroll": {
+      "label": "Startpuffer für AirPlay 1 (RAOP)",
+      "description": "Startet direkte RAOP-Streams mit 400 ms Stille, um ungleichmäßige Lieferung abzufangen. Das kann die Ausgabe verzögern. Nach einer Änderung den Mix neu starten."
     }
   }
 }

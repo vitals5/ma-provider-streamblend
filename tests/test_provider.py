@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import shutil
 from contextlib import aclosing
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
@@ -662,3 +663,111 @@ async def test_busy_speaker_is_protected(
     await asyncio.sleep(0)
     assert calls == [(player_id, provider.output.uri)]
     await channel.stop()
+
+
+async def test_raop_preroll_is_per_listener(
+    mass: MusicAssistant,
+    provider: StreamBlendProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only direct RAOP requests receive a lead, without ticking the input clocks."""
+    await mass.config.setup_provider("_demo_player_provider")
+    demo = mass.get_provider("_demo_player_provider")
+    assert isinstance(demo, PlayerProvider)
+    await demo.discover_players()
+    target = demo.get_protocol("demo_0")
+    assert target
+    assert target.player
+    player_id = target.player.player_id
+    details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+    other = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+    session = mass.players.audio_sources.start(player_id, provider.output, provider.instance_id)
+    session.attach_streamdetails(details)
+    channel = provider.mixer.channels[0]
+    tone = b"\x00\x10" * (FRAME_BYTES // 2)
+    try:
+        # Keep MA's real session lookup and substitute only the speaker's protocol.
+        route = SimpleNamespace(
+            provider=SimpleNamespace(domain="airplay"), protocol=SimpleNamespace(name="RAOP")
+        )
+        monkeypatch.setattr(type(target.player), "resolve_output_protocol", lambda _: route)
+        await channel.buffer.put(tone)
+        async with aclosing(provider.get_audio_stream(details)) as mix:
+            for _ in range(20):
+                assert await anext(mix) == SILENCE
+            assert not provider.mixer.listening
+            assert channel.consumed == 0
+            assert await anext(mix) == tone
+        async with aclosing(provider.get_audio_stream(details)) as probe:
+            assert await anext(probe) == SILENCE
+        assert not provider.mixer.listening
+        for domain, protocol, request in (
+            ("airplay", "RAOP", other),
+            ("airplay", "AIRPLAY2", details),
+            ("dlna", "RAOP", details),
+            ("sendspin", "RAOP", details),
+        ):
+            route.provider.domain = domain
+            route.protocol.name = protocol
+            await channel.buffer.put(tone)
+            async with aclosing(provider.get_audio_stream(request)) as normal:
+                assert await anext(normal) == tone
+        route.provider.domain = "airplay"
+        await mass.config.save_provider_config(
+            DOMAIN, {"raop_preroll": False}, provider.instance_id
+        )
+        await channel.buffer.put(tone)
+        async with aclosing(provider.get_audio_stream(details)) as normal:
+            assert await anext(normal) == tone
+    finally:
+        mass.players.audio_sources.end(player_id)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="MA conversion needs FFmpeg")
+async def test_raop_session_conversion(
+    mass: MusicAssistant,
+    provider: StreamBlendProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Verify MA keeps the request identifiable through the 44.1 kHz FFmpeg path."""
+    await mass.config.setup_provider("_demo_player_provider")
+    demo = mass.get_provider("_demo_player_provider")
+    assert isinstance(demo, PlayerProvider)
+    await demo.discover_players()
+    target = demo.get_protocol("demo_0")
+    assert target
+    assert target.player
+    player_id = target.player.player_id
+    session = mass.players.audio_sources.start(player_id, provider.output, provider.instance_id)
+    assert provider.output.uri
+    media = PlayerMedia(
+        uri=provider.output.uri,
+        source_id=player_id,
+        media_type=MediaType.AUDIO_SOURCE,
+        queue_session_id=session.playback_session_id,
+    )
+    fmt = pcm_format()
+    fmt.sample_rate = 44100
+    fmt.content_type = ContentType.PCM_F32LE
+    fmt.bit_depth = 32
+    caplog.set_level("DEBUG", logger=provider.logger.name)
+    try:
+        # Keep a real protocol for all MA player operations.
+        monkeypatch.setattr(type(demo), "domain", property(lambda _: "airplay"))
+        monkeypatch.setattr(target, "protocol", SimpleNamespace(name="RAOP"), raising=False)
+        await provider.mixer.channels[0].buffer.put(b"\x00\x20" * (FRAME_BYTES // 2))
+        silent_frames = 0
+        async with (
+            asyncio.timeout(6),
+            aclosing(mass.streams.get_stream(media, fmt, target.protocol_id)) as mix,
+        ):
+            async for frame in mix:
+                if np.frombuffer(frame, dtype="<f4").max() > 0.1:
+                    break
+                silent_frames += len(frame) // 8
+        assert "AirPlay RAOP preroll 400 ms" in caplog.text
+        assert abs(silent_frames - 17640) <= 882
+        assert provider.mixer.channels[0].elapsed == 0.02
+    finally:
+        mass.players.audio_sources.end(player_id)
