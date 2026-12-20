@@ -759,7 +759,7 @@ async def test_raop_session_conversion(
     fmt.sample_rate = 44100
     fmt.content_type = ContentType.PCM_F32LE
     fmt.bit_depth = 32
-    caplog.set_level("DEBUG", logger=provider.logger.name)
+    caplog.set_level("INFO", logger=provider.logger.name)
     try:
         # Keep a real protocol for all MA player operations.
         monkeypatch.setattr(type(demo), "domain", property(lambda _: "airplay"))
@@ -776,6 +776,7 @@ async def test_raop_session_conversion(
                 silent_frames += len(frame) // 8
         assert "AirPlay RAOP preroll 400 ms" in caplog.text
         assert "AirPlay RAOP closed | buffered=True" in caplog.text
+        assert "signal=0.02s" in caplog.text
         assert "input_empty_ms=" in caplog.text
         assert abs(silent_frames - 17640) <= 882
         assert provider.mixer.channels[0].elapsed == 0.02
@@ -783,11 +784,10 @@ async def test_raop_session_conversion(
         mass.players.audio_sources.end(player_id)
 
 
-@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="MA decoding needs FFmpeg")
-async def test_mix_starts_queued_inputs(
+async def _queue_book_and_music(
     mass: MusicAssistant, provider: StreamBlendProvider
-) -> None:
-    """A fresh selection starts both queues and a transport reconnect starts neither."""
+) -> tuple[str, str]:
+    """Fill both inputs without starting playback."""
     await mass.config.setup_provider("test")
     library = mass.get_provider("test")
     assert isinstance(library, MusicProvider)
@@ -807,6 +807,16 @@ async def test_mix_starts_queued_inputs(
     assert book.items
     assert playlist.items
     assert voice.elapsed_time == music.elapsed_time == 0
+    return book.queue_id, playlist.queue_id
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="MA decoding needs FFmpeg")
+async def test_mix_starts_queued_inputs(
+    mass: MusicAssistant, provider: StreamBlendProvider
+) -> None:
+    """A fresh selection starts both queues and a transport reconnect starts neither."""
+    book_id, music_id = await _queue_book_and_music(mass, provider)
+    voice, music = provider.inputs
     sessions = mass.players.audio_sources
     session = sessions.start("speaker", provider.output, provider.instance_id)
     details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
@@ -815,7 +825,7 @@ async def test_mix_starts_queued_inputs(
         async with asyncio.timeout(12), aclosing(provider.get_audio_stream(details)) as mix:
             while min(voice.elapsed_time, music.elapsed_time) < 0.2:
                 await anext(mix)
-            await mass.player_queues.pause(playlist.queue_id)
+            await mass.player_queues.pause(music_id)
             before = music.elapsed_time
             other = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
             async with aclosing(provider.get_audio_stream(other)) as joined:
@@ -832,8 +842,19 @@ async def test_mix_starts_queued_inputs(
         async with asyncio.timeout(8), aclosing(provider.get_audio_stream(details)) as restart:
             while voice.elapsed_time <= held or music.elapsed_time <= before:
                 await anext(restart)
-            await mass.player_queues.stop(book.queue_id)
-            await mass.player_queues.stop(playlist.queue_id)
+        # Reproduce the state after MA releases both protocols at the pause timeout.
+        await mass.player_queues.stop(book_id)
+        await mass.player_queues.stop(music_id)
+        assert voice.playback_state == music.playback_state == PlaybackState.IDLE
+        sessions.end("speaker")
+        fresh = sessions.start("speaker", provider.output, provider.instance_id)
+        details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+        fresh.attach_streamdetails(details)
+        async with asyncio.timeout(12), aclosing(provider.get_audio_stream(details)) as resumed:
+            while min(voice.elapsed_time, music.elapsed_time) < 0.2:
+                await anext(resumed)
+            await mass.player_queues.stop(book_id)
+            await mass.player_queues.stop(music_id)
     finally:
         sessions.end("speaker")
 

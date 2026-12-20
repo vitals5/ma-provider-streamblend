@@ -200,12 +200,15 @@ class PeakLimiter:
         return samples.astype("<i2").tobytes()
 
 
+DEFAULT_OUTPUT_FRAMES = 4
+
+
 class OutputBuffer(asyncio.Queue[bytes | None]):
     """Bound the backlog separately for each listener without delaying the first frame."""
 
     def __init__(self, *, buffered: bool = False) -> None:
         """Retain up to 400 ms for buffered receivers and 80 ms otherwise."""
-        super().__init__(maxsize=(RAOP_PREROLL_MS if buffered else 80) // FRAME_MS)
+        super().__init__(maxsize=RAOP_PREROLL_MS // FRAME_MS if buffered else DEFAULT_OUTPUT_FRAMES)
         self.buffered = buffered
         self.dropped = 0
         self.flushed = 0
@@ -264,32 +267,36 @@ class MixerEngine:
             while not queue.empty():
                 queue.get_nowait()
 
+    def _deliver_frame(self) -> None:
+        """Mix once for all listeners, dropping only a slow listener's oldest frame."""
+        frame = self.mix_frame()
+        for queue in self._listeners:
+            if queue.full():
+                queue.get_nowait()
+                self.dropped_frames += 1
+                queue.dropped += 1
+            queue.put_nowait(frame)
+
     async def _run(self) -> None:
-        """Stay on the original timeline across brief scheduling delays."""
+        """Deliver only frames due on the monotonic timeline, even after a late wake-up."""
         period = FRAME_MS / 1000
         deadline = time.monotonic()
         while self._listeners:
-            frame = self.mix_frame()
-            for queue in self._listeners:
-                if queue.full():
-                    queue.get_nowait()
-                    self.dropped_frames += 1
-                    queue.dropped += 1
-                queue.put_nowait(frame)
-            deadline += period
             now = time.monotonic()
-            delay = deadline - now
-            if -MAX_RECOVERY_SECONDS <= delay < period / 2 and any(
-                q.buffered for q in self._listeners
-            ):
-                # Spend only elapsed time. Recover gradually within the input FIFO
-                # instead of losing the sender's lead on every delayed wake-up.
-                delay = period / 2
-            elif delay <= -period:
-                self.clock_resets += 1
-                deadline = now + period
-                delay = period
-            await asyncio.sleep(delay)
+            late = now - deadline
+            due = 1
+            if late >= period:
+                if late <= MAX_RECOVERY_SECONDS and any(q.buffered for q in self._listeners):
+                    # An extra timer per overdue frame compounds closely spaced delays.
+                    # Yield to readers and decoders after at most one standard output FIFO.
+                    due = min(1 + int(late / period), DEFAULT_OUTPUT_FRAMES)
+                elif late >= 2 * period:
+                    self.clock_resets += 1
+                    deadline = now
+            for _ in range(due):
+                self._deliver_frame()
+            deadline += due * period
+            await asyncio.sleep(max(0.0, deadline - time.monotonic()))
 
     async def stream(self, output: OutputBuffer | None = None) -> AsyncGenerator[bytes]:
         """Join at the live edge. A slow consumer cannot hold up another player."""

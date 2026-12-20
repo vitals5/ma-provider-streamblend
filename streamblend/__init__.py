@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 
 SUPPORTED_FEATURES = {ProviderFeature.AUDIO_SOURCE}
 DEFAULTS = Ducking()
+SIGNAL_THRESHOLD = 33  # -60 dBFS in signed 16-bit PCM
 PRESETS = {
     "book": (100, 40, -12.0),
     "nature": (100, 50, -6.0),
@@ -475,6 +476,25 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
             return getattr(getattr(output, "protocol", None), "name", None) == "RAOP"
         return False
 
+    def _log_output_peak(self, peak: int, previous: str | None) -> str:
+        """Log changes between signal and near silence without including media identifiers."""
+        state = "signal" if peak >= SIGNAL_THRESHOLD else "near silence"
+        if state != previous:
+            self.logger.debug(
+                "StreamBlend Mix Output %s (5s peak %d/32768) | %s",
+                state,
+                peak,
+                " | ".join(
+                    f"Ch {i} {player.playback_state.value} "
+                    f"vol={channel.volume} muted={channel.muted} "
+                    f"consumed={channel.elapsed:.1f}s"
+                    for i, (player, channel) in enumerate(
+                        zip(self.inputs, self.mixer.channels, strict=True), 1
+                    )
+                ),
+            )
+        return state
+
     async def get_audio_stream(
         self, streamdetails: StreamDetails, seek_position: int = 0
     ) -> AsyncGenerator[bytes]:
@@ -484,6 +504,7 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
         self.logger.debug("StreamBlend Mix Output opened")
         peak = 0
         previous = None
+        signal_frames = 0
         raop = self._is_raop(streamdetails)
         output = OutputBuffer(buffered=raop and self.get_config_value("raop_preroll", default=True))
         resets = self.mixer.clock_resets
@@ -503,39 +524,30 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
                     if first_frame:
                         first_frame = False
                         self._start_mix_inputs(streamdetails, first_listener=first_listener)
-                    if not self.logger.isEnabledFor(logging.DEBUG):
+                    debug = self.logger.isEnabledFor(logging.DEBUG)
+                    if raop or debug:
+                        samples = np.frombuffer(frame, dtype="<i2")
+                        frame_peak = max(int(samples.max()), -int(samples.min()))
+                        signal_frames += int(frame_peak >= SIGNAL_THRESHOLD)
+                        peak = max(peak, frame_peak)
+                    if not debug:
                         yield frame
                         continue
-                    samples = np.frombuffer(frame, dtype="<i2")
-                    peak = max(peak, int(samples.max()), -int(samples.min()))
                     count += 1
                     if count == 5000 // FRAME_MS:
-                        state = "signal" if peak >= 33 else "near silence"
-                        if state != previous:
-                            self.logger.debug(
-                                "StreamBlend Mix Output %s (5s peak %d/32768) | %s",
-                                state,
-                                peak,
-                                " | ".join(
-                                    f"Ch {i} {player.playback_state.value} "
-                                    f"vol={channel.volume} muted={channel.muted} "
-                                    f"consumed={channel.elapsed:.1f}s"
-                                    for i, (player, channel) in enumerate(
-                                        zip(self.inputs, self.mixer.channels, strict=True), 1
-                                    )
-                                ),
-                            )
-                            previous = state
+                        previous = self._log_output_peak(peak, previous)
                         count = peak = 0
                     yield frame
         finally:
             if raop:
                 self.logger.info(
                     "StreamBlend AirPlay RAOP closed | buffered=%s duration=%.2fs live=%.2fs "
-                    "max_gap_ms=%.0f dropped=%d flushed=%d clock_resets=%d input_empty_ms=%s",
+                    "signal=%.2fs max_gap_ms=%.0f dropped=%d flushed=%d clock_resets=%d "
+                    "input_empty_ms=%s",
                     output.buffered,
                     time.monotonic() - started,
                     output.delivered * FRAME_MS / 1000,
+                    signal_frames * FRAME_MS / 1000,
                     output.max_gap * 1000,
                     output.dropped,
                     output.flushed,

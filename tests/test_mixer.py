@@ -175,23 +175,36 @@ async def test_fade_and_slow_listener() -> None:
 
 
 @pytest.mark.parametrize(
-    ("buffered", "stall", "resets"), [(True, 0.114, 0), (False, 0.114, 12), (True, 1.0, 12)]
+    ("buffered", "stall", "phases", "resets"),
+    [
+        (True, 0.114, (10,), 0),
+        (True, 0.134, (10, 14), 0),
+        (False, 0.114, (10,), 12),
+        (True, 1.0, (10,), 12),
+    ],
 )
 async def test_mixer_scheduling_delays(
-    monkeypatch: pytest.MonkeyPatch, *, buffered: bool, stall: float, resets: int
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    buffered: bool,
+    stall: float,
+    phases: tuple[int, ...],
+    resets: int,
 ) -> None:
-    """Repeat a delayed wake-up every second without letting the book outrun wall time."""
+    """Keep ordered PCM and the book position through single and clustered stalls."""
     mixer = MixerEngine(2)
     output = OutputBuffer(buffered=buffered)
     now = 0.0
     ticks = 0
+    primary = mixer.channels[0]
+    wakeups: list[tuple[float, float]] = []
 
     async def delayed_sleep(delay: float) -> None:
         nonlocal ticks, now
         ticks += 1
-        assert delay >= 0.01
+        wakeups.append((now, primary.elapsed))
         await asyncio.sleep(0)
-        now += delay + (stall if ticks % 50 == 10 else 0)
+        now += delay + (stall if ticks % 50 in phases and primary.elapsed < 11.5 else 0)
 
     monkeypatch.setattr(mixer_module, "time", SimpleNamespace(monotonic=lambda: now))
     monkeypatch.setattr(
@@ -201,17 +214,23 @@ async def test_mixer_scheduling_delays(
             sleep=delayed_sleep, create_task=asyncio.create_task, gather=asyncio.gather
         ),
     )
-    primary = mixer.channels[0]
-    async with aclosing(mixer.stream(output)) as stream:
-        for index in range(601):
-            await primary.buffer.put(SILENCE)
-            assert await anext(stream) == SILENCE
-            assert primary.elapsed == pytest.approx((index + 1) * 0.02)
-            assert primary.elapsed <= now + 0.02001
+    frames = [n.to_bytes(2, "little") * (FRAME_BYTES // 2) for n in range(1, 602)]
+    for frame in frames[:15]:
+        await primary.buffer.put(frame)
+    async with asyncio.timeout(3), aclosing(mixer.stream(output)) as stream:
+        for index, frame in enumerate(frames):
+            assert await anext(stream) == frame
+            if index + 15 < len(frames):
+                await primary.buffer.put(frames[index + 15])
         assert mixer.clock_resets == resets
         assert now == pytest.approx(12 + resets * stall)
         assert not output.dropped
         assert not primary.underruns
+    previous = 0.0
+    for wall_time, elapsed in wakeups:
+        assert 0 < elapsed - previous <= 0.08001
+        assert elapsed <= wall_time + 0.02001
+        previous = elapsed
 
 
 async def test_input_underrun_reporting() -> None:

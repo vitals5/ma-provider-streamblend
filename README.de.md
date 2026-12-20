@@ -206,14 +206,16 @@ Wert wieder ein, zum Beispiel **Automatisch**.
 
 Auf `main` ist **StreamBlend → Erweiterte Einstellungen anzeigen → Puffer für
 AirPlay 1 (RAOP)** standardmäßig eingeschaltet. Version 0.4.0 enthält diese
-Option noch nicht. Beim Bose-Test mit reinem Startpuffer war die Ausgabe
-zunächst flüssig und stockte später. Die neue Fassung muss am Gerät noch geprüft werden.
+Option noch nicht. Im letzten Bose-Test blieb die Ausgabe nach längerer Pause
+stumm. Der Server lieferte in 35 Sekunden nur 28,42 Sekunden Mix. Die Korrektur
+für kurz aufeinanderfolgende Verzögerungen muss am Gerät noch geprüft werden.
 
 Bei direktem AirPlay 1 erhält der Sender zunächst 400 ms Stille. Das kann die
 hörbare Reaktion um rund 400 ms verzögern. Stockt der Abruf kurz, bleiben bis zu
 400 ms gemischter Ton verfügbar. Der Puffer muss vor dem Start nicht voll sein.
-Gerät der gemeinsame Takt kurz in Rückstand, verteilt StreamBlend die fehlenden
-Frames auf mehrere Schritte. Es holt nur bereits verstrichene Zeit auf.
+Gerät der gemeinsame Takt um bis zu 200 ms in Rückstand, liefert StreamBlend
+bis zu vier bereits fällige 20-ms-Blöcke pro Durchlauf. Der Fortschritt des
+Hörbuchs richtet sich weiterhin nach den tatsächlich gemischten Samples.
 Bei längeren Unterbrechungen setzt der Takt neu an. DLNA, AirPlay 2 und die
 Sendspin-Bridge bekommen keinen Vorlauf.
 
@@ -222,11 +224,14 @@ Sendspin-Bridge bekommen keinen Vorlauf.
 2. **Stoppe die Ausgabe auf dem Lautsprecher.** Suche im normalen MA-Protokoll
    nach `StreamBlend AirPlay RAOP closed`. Bei mehreren Einträgen zeigt `duration`
    die Länge des jeweiligen Abrufs. `live` zählt den gelieferten Mix ohne Vorlauf.
-3. Für einen Vergleich schalte den Puffer aus, speichere und starte den Mix neu.
-   Lass Aufnahme, Gerät und Ausgabeprotokoll gleich.
+3. Warte, bis MA die pausierten Eingänge freigegeben hat (standardmäßig nach
+   30 Sekunden). Wähle auf demselben Lautsprecher den Mix erneut. Prüfe, ob beide
+   Kanäle zu hören sind, und stoppe die Ausgabe für den zweiten Protokolleintrag.
+4. Bei Stille oder Aussetzern hilft der Vergleich mit demselben Mix über DLNA.
 
 | Wert im Protokoll | Bedeutung für diesen Abruf |
 | --- | --- |
+| `signal` | Dauer der gelieferten 20-ms-Blöcke mit einem Spitzenpegel über −60 dBFS. Bei `0.00s` kam nur Stille oder sehr leiser Ton bei MA an. |
 | `max_gap_ms` | Längster Abstand zwischen zwei Lieferungen von StreamBlend an MA, einschließlich Wartezeiten beim Abnehmer |
 | `dropped` | Wegen eines vollen Ausgangspuffers verworfene 20-ms-Frames |
 | `flushed` | Bei einem Steuerbefehl oder Titelwechsel entfernte Frames |

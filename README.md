@@ -132,17 +132,19 @@ your device. Successful server tests do not establish device compatibility.
 helped at startup on the Bose, but playback later stuttered. With **AirPlay 1
 (RAOP) buffer** enabled, direct RAOP streams still begin with 400 ms of silence.
 The sender can now fall up to 400 ms behind on reads without losing frames.
-While such a listener is connected, the shared clock recovers gradually after
-brief scheduling delays, up to elapsed wall time. The lead can add about
-400 ms of latency. Hardware verification of this change is pending.
+When scheduling delays of up to 200 ms occur close together, the shared clock
+delivers up to four overdue frames per pass, bounded by elapsed wall time.
+The lead can add about 400 ms of latency. A retest after a long pause on the
+Bose SoundTouch is pending.
 
 Play the mix for at least two minutes, note the time of any gaps and **stop the
 mix on the speaker**. Look for `StreamBlend AirPlay RAOP closed` in the normal
 server log. Each request reports its duration, live audio delivered without the
 lead, longest delivery gap in milliseconds, dropped and flushed frames, clock
-resets and missing input audio in milliseconds per channel. These measurements
-end at the provider's output. For comparison disable the buffer in advanced
-settings and restart the mix on the same speaker using the same recording.
+resets and missing input audio in milliseconds per channel. `signal` counts the
+seconds of 20 ms frames with a peak above −60 dBFS at the provider's output.
+Repeat after MA has released the paused inputs (30 seconds by default).
+Select the mix again on the speaker and stop it to collect the second report.
 
 If there is no sound, check direct playback, the selected live source, input mute and volume.
 Start one track and wait 15 seconds. Set the **StreamBlend** provider log level to **Debug**.
@@ -162,7 +164,8 @@ The virtual inputs render their own queues as native MA protocols with track-by-
 playback. Transitions may have a short gap. A shared clock consumes 20 ms blocks of
 48 kHz stereo PCM. Each input buffers up to 300 ms. The mixer sums float32 samples
 with squared gain, sample-interpolated ducking and a −0.5 dBFS limiter. Each listener
-can queue four s16le frames before dropping the oldest. External player buffers add latency.
+can queue four s16le frames, or twenty with the RAOP buffer, before dropping the
+oldest. External player buffers add latency.
 
 ```sh
 uv run ruff format --check .

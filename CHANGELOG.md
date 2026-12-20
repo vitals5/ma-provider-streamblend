@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed cumulative timing loss when short scheduling delays occur close
+  together during RAOP playback. The closing log includes the duration of
+  frames with a signal above −60 dBFS to help diagnose silence after a pause.
 - Selecting the mix on the first speaker now starts unfinished input queues
   by default. Disable **Start input queues with the mix** for manual control.
   Joining a running mix or reconnecting within a session preserves manual pauses.

@@ -34,6 +34,9 @@ Wiedergabe derselben Datei auf demselben Lautsprecher prüfen.
 - [ ] **Direktes AirPlay 1** · Mindestens zwei Minuten über RAOP hören. Bei Aussetzern
   die Uhrzeit festhalten. Ausgabe stoppen, `StreamBlend AirPlay RAOP closed` prüfen und den
   Vergleich mit ausgeschaltetem Puffer wiederholen.
+- [ ] **Längere Pause** · Den Mix nach Freigabe beider Eingänge erneut auf demselben
+  Lautsprecher starten. Ton und Hörbuchposition prüfen. Nach dem Stoppen `duration`,
+  `live`, `signal` und `clock_resets` mit der ersten Wiedergabe vergleichen.
 - [ ] **Dauerbetrieb** · Zwei Stunden mit Buch und Playlist hören. Im HA-App-Monitor
   CPU und RAM vor, während und nach der Wiedergabe vergleichen. Die Werte der gesamten
   App enthalten auch Decoder und andere Anbieter.
