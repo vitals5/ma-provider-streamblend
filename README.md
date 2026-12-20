@@ -36,7 +36,7 @@ flowchart LR
 4. Open **Settings → Players → Player providers → Add player support** and add
    **StreamBlend** once. The two inputs and live source appear together.
 5. Keep the speaker volume low. Select the speaker, open **Live sources** and play
-   **StreamBlend Mix Output**. The mix is silent until you start an input.
+   **StreamBlend Mix Output**. Empty queues produce silence.
 6. Select **StreamBlend Ch 1 (Primary)** and play a book. Select **StreamBlend Ch 2
    (Background)** and start a playlist. Try 40% on the background. Control chapters,
    pause and seeking on channel 1. The speaker controls overall volume.
@@ -49,6 +49,18 @@ can also be built with `python3 scripts/package_haos.py StreamBlend-HAOS-Test.zi
 See [local app instructions in German](README.de.md#alternative-mit-lokaler-test-app-auf-home-assistant-os).
 
 [See the two input players on the Discover page](docs/inputs.png).
+
+## Start input queues with the mix
+
+On `main`, **Start input queues with the mix** is enabled by default. This option is
+not included in 0.4.0. Queue a book on channel 1 and music on channel 2, then select
+**StreamBlend Mix Output** on your speaker. Each new selection on the first speaker
+starts queued items and resumes paused inputs, including ones you paused manually.
+Empty and finished queues stay silent. Running inputs continue uninterrupted.
+
+This also applies when an input opens the mix on your chosen speaker. A second
+listener joining the mix leaves the channels alone. To start each input yourself,
+turn the option off under **Settings → Players → Player providers → StreamBlend**.
 
 ## Let an input start the speaker
 
@@ -67,8 +79,9 @@ on **Manual selection** to keep routing by hand.
   Changing channel count or channel names reloads the provider. Use comma-separated
   names, leaving a name empty to keep its default. Volume and mute are saved per channel.
 - All listeners hear the same mix. Disconnecting the last listener freezes all inputs.
-  By default you must resume playback manually. Disable the disconnect pause to let
-  previously playing inputs continue on reconnect. A manual pause remains in effect.
+  On a transport reconnect within the same MA session, inputs stay paused by default.
+  Disable the disconnect pause to resume previously playing inputs on that reconnect.
+  Manually paused inputs stay paused until you press play or select the mix again.
 
 ## Presets and controls
 
@@ -120,7 +133,7 @@ with 400 ms of silence so the sender can build a small lead without accelerating
 the input queues. This can add about 400 ms of audible delay. DLNA, AirPlay 2 and
 the Sendspin bridge are unchanged. Toggle **AirPlay 1 (RAOP) startup buffer**
 in StreamBlend's advanced settings and restart the mix on the speaker for each
-comparison. Debug output shows `StreamBlend AirPlay RAOP preroll 400 ms` when active.
+comparison. The server log shows `StreamBlend AirPlay RAOP preroll 400 ms` when active.
 Hardware verification is pending.
 
 For stuttering, compare the same track directly and through the mix on the same

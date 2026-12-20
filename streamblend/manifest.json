@@ -3,7 +3,7 @@
   "domain": "streamblend",
   "stage": "alpha",
   "name": "StreamBlend",
-  "description": "Mix two to four independent Music Assistant queues with optional ducking, linked playback, saved levels, a sleep timer and automatic output to a chosen player.",
+  "description": "Mix two to four independent queues with auto-start, ducking, linked playback, saved levels, a sleep timer and automatic output to a chosen player.",
   "codeowners": [
     "@vitals5"
   ],

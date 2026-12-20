@@ -1,7 +1,7 @@
 {
   "manifest": {
     "name": "StreamBlend",
-    "description": "Mix two to four independent Music Assistant queues with optional ducking, linked playback, saved levels, a sleep timer and automatic output to a chosen player."
+    "description": "Mix two to four independent queues with auto-start, ducking, linked playback, saved levels, a sleep timer and automatic output to a chosen player."
   },
   "config_entries": {
     "channel_count": {
@@ -81,6 +81,10 @@
     "raop_preroll": {
       "label": "AirPlay 1 (RAOP) startup buffer",
       "description": "Start a direct RAOP stream with 400 ms of silence to help absorb uneven delivery. This can add delay. Restart the mix after changing this option."
+    },
+    "auto_start_inputs": {
+      "label": "Start input queues with the mix",
+      "description": "When the first speaker starts a new mix, resume paused or stopped queues. Empty and finished queues stay silent. Joining a running mix leaves the inputs unchanged."
     }
   }
 }

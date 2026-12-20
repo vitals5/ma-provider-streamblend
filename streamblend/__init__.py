@@ -110,6 +110,7 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
                 default_value="manual",
                 options=choices,
             ),
+            _toggle("auto_start_inputs", default=True),
             _toggle("allow_takeover", default=False, advanced=True),
             _toggle("raop_preroll", default=True, advanced=True),
             _toggle("ducking_enabled", default=DEFAULTS.enabled),
@@ -149,10 +150,8 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
         self._update_setup_data(f"volume_{player.index}", player.channel.volume, immediate=False)
         self._update_setup_data(f"mute_{player.index}", player.channel.muted, immediate=False)
 
-    async def update_config(self, config: ProviderConfig, changed_keys: set[str]) -> None:
-        """Apply live settings in place. Only rebuild players for topology changes."""
-        rebuild = {"values/channel_count", "values/channel_names"}
-        await super().update_config(config, changed_keys & (rebuild | {"name", "values/log_level"}))
+    async def _apply_preset(self, changed_keys: set[str]) -> None:
+        """Apply starting levels only when switching to another preset."""
         preset = self.get_config_value("preset", "custom")
         if "values/preset" in changed_keys and preset in PRESETS:
             voice, music, reduction = PRESETS[preset]
@@ -164,6 +163,12 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
                     await self.inputs[index].volume_set(volume)
                 else:
                     self._update_setup_data(f"volume_{index}", volume, immediate=False)
+
+    async def update_config(self, config: ProviderConfig, changed_keys: set[str]) -> None:
+        """Apply live settings in place. Only rebuild players for topology changes."""
+        rebuild = {"values/channel_count", "values/channel_names"}
+        await super().update_config(config, changed_keys & (rebuild | {"name", "values/log_level"}))
+        await self._apply_preset(changed_keys)
         if self.mixer.ducker.settings != (settings := self._ducking()):
             self.mixer.ducker = AutoDucker(settings)
         self._pause_on_disconnect = self.get_config_value(
@@ -172,6 +177,8 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
         if not self.get_config_value("link_pause", default=False) and self.mixer.listening:
             for channel in self.inputs[1:]:
                 channel.follow_primary(paused=False)
+        if not self.get_config_value("auto_start_inputs", default=True):
+            self._cancel_input_starts()
         if "values/sleep_minutes" in changed_keys:
             self._cancel_sleep()
             if any(channel.playback_state == PlaybackState.PLAYING for channel in self.inputs):
@@ -184,6 +191,8 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
 
     async def handle_async_init(self) -> None:
         """Configure the shared engine before discovery and source enumeration."""
+        self._seen_selections: set[str] = set()
+        self._input_starts: set[asyncio.Task[None]] = set()
         self._timer: asyncio.TimerHandle | None = None
         self._end_check: asyncio.TimerHandle | None = None
         self._opening: asyncio.Task[None] | None = None
@@ -317,6 +326,7 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
     async def sleep_now(self) -> None:
         """Release only sessions that still belong to this exact mix."""
         try:
+            self._cancel_input_starts()
             for channel in self.inputs:
                 await channel.pause()
             self._cancel_sleep()
@@ -339,9 +349,68 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
         finally:
             self._expiring = None
 
+    def _start_mix_inputs(self, details: StreamDetails, *, first_listener: bool) -> None:
+        """Treat a new MA selection as play, but leave transport reconnects alone."""
+        sessions = self.mass.players.audio_sources
+        self._seen_selections.intersection_update(s.playback_session_id for s in sessions)
+        for session in sessions:
+            if (
+                session.provider_instance_id != self.instance_id
+                or session.streamdetails is not details
+            ):
+                continue
+            if session.playback_session_id in self._seen_selections:
+                return
+            self._seen_selections.add(session.playback_session_id)
+            break
+        if (
+            not first_listener
+            or self._expiring
+            or not self.get_config_value("auto_start_inputs", default=True)
+        ):
+            return
+        for channel in self.inputs:
+            if channel.playback_state == PlaybackState.PLAYING:
+                continue
+            task = asyncio.create_task(self._play_input_queue(channel))
+            self._input_starts.add(task)
+            task.add_done_callback(self._input_starts.discard)
+
+    async def _play_input_queue(self, channel: VirtualInputPlayer) -> None:
+        """Resume independently so a slow input cannot block the output or other queues."""
+        try:
+            player = channel.player
+            if (
+                not self.mixer.listening
+                or player is None
+                or not player.available
+                or player.active_group
+                or player.synced_to
+                or channel.playback_state == PlaybackState.PLAYING
+                or self.mass.players.get_player_audio_source(player.player_id)
+            ):
+                return
+            queue = self.mass.player_queues.get(player.player_id)
+            if not queue or not queue.items or queue.ended:
+                return
+            # A disconnect pauses the protocol immediately. Its queue may still
+            # report PLAYING until MA processes the player update.
+            if channel.playback_state == PlaybackState.PAUSED:
+                await self.mass.players.cmd_play(player.player_id)
+            elif queue.state != PlaybackState.PLAYING:
+                await self.mass.player_queues.play(queue.queue_id)
+        except Exception:
+            self.logger.exception("StreamBlend could not start channel %d", channel.index + 1)
+
+    def _cancel_input_starts(self) -> None:
+        """Prevent delayed queue commands from restarting a stopped mix."""
+        for task in self._input_starts:
+            task.cancel()
+
     def _listening_changed(self) -> None:
         """Handle the first listener arriving or the last leaving."""
         if not self.mixer.listening:
+            self._cancel_input_starts()
             self._cancel_sleep()
         for player in self.inputs:
             player.listening_changed(
@@ -423,12 +492,17 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
             if self._needs_raop_preroll(streamdetails):
                 # Prime the receiver before subscribing to the clock. Reading real
                 # frames faster would advance the book or drain another listener.
-                self.logger.debug("StreamBlend AirPlay RAOP preroll %d ms", RAOP_PREROLL_MS)
+                self.logger.info("StreamBlend AirPlay RAOP preroll %d ms", RAOP_PREROLL_MS)
                 for _ in range(RAOP_PREROLL_MS // FRAME_MS):
                     yield SILENCE
+            first_listener = not self.mixer.listening
             async with aclosing(self.mixer.stream()) as stream:
                 count = 0
+                first_frame = True
                 async for frame in stream:
+                    if first_frame:
+                        first_frame = False
+                        self._start_mix_inputs(streamdetails, first_listener=first_listener)
                     if not self.logger.isEnabledFor(logging.DEBUG):
                         yield frame
                         continue
@@ -466,6 +540,8 @@ class StreamBlendProvider(AudioSourceMixin, PlayerProvider):
         self._cancel_sleep()
         if self._end_check:
             self._end_check.cancel()
+        self._cancel_input_starts()
+        await asyncio.gather(*self._input_starts, return_exceptions=True)
         for task in (self._opening, self._expiring):
             if task:
                 task.cancel()

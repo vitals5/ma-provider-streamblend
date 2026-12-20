@@ -16,6 +16,7 @@ from music_assistant_models.enums import (
     MediaType,
     PlaybackState,
     ProviderTier,
+    QueueOption,
 )
 from music_assistant_models.errors import InvalidConfigValueError, PlayerCommandFailed
 from music_assistant_models.player import PlayerMedia
@@ -771,3 +772,115 @@ async def test_raop_session_conversion(
         assert provider.mixer.channels[0].elapsed == 0.02
     finally:
         mass.players.audio_sources.end(player_id)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="MA decoding needs FFmpeg")
+async def test_mix_starts_queued_inputs(
+    mass: MusicAssistant, provider: StreamBlendProvider
+) -> None:
+    """A fresh selection starts both queues and a transport reconnect starts neither."""
+    await mass.config.setup_provider("test")
+    library = mass.get_provider("test")
+    assert isinstance(library, MusicProvider)
+    voice, music = provider.inputs
+    assert voice.player
+    assert music.player
+    book = mass.player_queues.get(voice.player.player_id)
+    playlist = mass.player_queues.get(music.player.player_id)
+    assert book
+    assert playlist
+    await mass.player_queues.play_media(
+        book.queue_id, await library.get_audiobook("0"), option=QueueOption.ADD
+    )
+    await mass.player_queues.play_media(
+        playlist.queue_id, await library.get_track("0_0_0"), option=QueueOption.ADD
+    )
+    assert book.items
+    assert playlist.items
+    assert voice.elapsed_time == music.elapsed_time == 0
+    sessions = mass.players.audio_sources
+    session = sessions.start("speaker", provider.output, provider.instance_id)
+    details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+    session.attach_streamdetails(details)
+    try:
+        async with asyncio.timeout(12), aclosing(provider.get_audio_stream(details)) as mix:
+            while min(voice.elapsed_time, music.elapsed_time) < 0.2:
+                await anext(mix)
+            await mass.player_queues.pause(playlist.queue_id)
+            before = music.elapsed_time
+            other = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+            async with aclosing(provider.get_audio_stream(other)) as joined:
+                await anext(joined)
+                await anext(joined)
+                assert music.elapsed_time == before
+            held = voice.elapsed_time
+        async with aclosing(provider.get_audio_stream(details)) as reconnect:
+            await anext(reconnect)
+            await anext(reconnect)
+            assert voice.elapsed_time == held
+            assert music.elapsed_time == before
+        sessions.start("speaker", provider.output, provider.instance_id)
+        async with asyncio.timeout(8), aclosing(provider.get_audio_stream(details)) as restart:
+            while voice.elapsed_time <= held or music.elapsed_time <= before:
+                await anext(restart)
+            await mass.player_queues.stop(book.queue_id)
+            await mass.player_queues.stop(playlist.queue_id)
+    finally:
+        sessions.end("speaker")
+
+
+async def test_mix_start_guards(
+    mass: MusicAssistant,
+    provider: StreamBlendProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Skip empty and finished queues, isolate failures and cancel slow starts."""
+    voice, music = provider.inputs
+    assert voice.player
+    assert music.player
+    book = mass.player_queues.get(voice.player.player_id)
+    playlist = mass.player_queues.get(music.player.player_id)
+    assert book
+    assert playlist
+    requests: list[str] = []
+    cancelled = asyncio.Event()
+
+    async def play(queue_id: str) -> None:
+        requests.append(queue_id)
+        if queue_id == book.queue_id:
+            raise PlayerCommandFailed("Input unavailable")
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    monkeypatch.setattr(mass.player_queues, "play", play)
+    details = await provider.get_stream_details("mix", MediaType.AUDIO_SOURCE)
+    book.items = 1
+    book.ended = True
+    async with aclosing(provider.get_audio_stream(details)) as mix:
+        await anext(mix)
+        await anext(mix)
+        assert not requests
+
+    book.ended = False
+    playlist.items = 1
+    await mass.config.save_provider_config(
+        DOMAIN, {"auto_start_inputs": False}, provider.instance_id
+    )
+    async with aclosing(provider.get_audio_stream(details)) as manual:
+        await anext(manual)
+        await anext(manual)
+        assert not requests
+
+    await mass.config.save_provider_config(
+        DOMAIN, {"auto_start_inputs": True}, provider.instance_id
+    )
+    async with asyncio.timeout(2):
+        async with aclosing(provider.get_audio_stream(details)) as automatic:
+            assert await anext(automatic) == SILENCE
+            assert await anext(automatic) == SILENCE
+            assert set(requests) == {book.queue_id, playlist.queue_id}
+            assert "StreamBlend could not start channel 1" in caplog.text
+        await cancelled.wait()

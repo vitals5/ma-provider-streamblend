@@ -12,7 +12,7 @@ Das Projekt basiert auf der [offiziellen Community-Vorlage](https://github.com/m
 Die Domain ist `streamblend`. Der Provider läuft im MA-Server und nutzt dessen NumPy und FFmpeg.
 
 Bei bereits installierter Dev-App mit `@main` genügt ein Neustart. Prüfe danach die
-[neuen Optionen](#einmal-einstellen-und-direkt-vom-hörbuch-starten).
+[Autostart-Einstellung](#eingänge-mit-dem-mix-starten).
 
 ## Schnellstart mit der offiziellen Home-Assistant-Dev-App
 
@@ -121,7 +121,7 @@ Die normale Music-Assistant-App kann dieses ZIP nicht direkt importieren.
    **Local files** mit dem Pfad `/media/StreamBlend` und dem Inhaltstyp Musik hinzu.
    Warte auf die Bibliothekssynchronisierung. Die Test-App liest `/media` nur lesend.
 5. Wähle **zuerst den echten Lautsprecher** als aktiven Player. Öffne **Live Quellen**
-   und starte **StreamBlend Mix Output**. Solange kein Kanal spielt, hörst du Stille.
+   und starte **StreamBlend Mix Output**. Bei leeren Warteschlangen hörst du Stille.
    Wechsle dann in der Player-Auswahl zu Kanal 1 und starte die erste Datei.
    Wechsle zu Kanal 2 und starte die zweite Datei. Pausiere Kanal 1 zur Kontrolle.
    Die zweite Datei sollte weiterlaufen und nach kurzer Zeit lauter werden.
@@ -136,7 +136,7 @@ Die normale Music-Assistant-App kann dieses ZIP nicht direkt importieren.
   `streamblend/manifest.json` beim Installieren vorhanden war. Nach Dateiänderungen
   die Test-App über ihr Menü neu bauen. Ein Neustart allein übernimmt keine neuen Dateien.
 - **Kein Ton** – Prüfe zuerst die direkte Wiedergabe einer Datei auf dem Lautsprecher.
-  Starte anschließend den Mix dort erneut und setze pausierte Eingänge fort.
+  Wähle dort den Mix erneut. Setze bei deaktiviertem Autostart die Eingänge von Hand fort.
   Lass bei moderater Lautsprecherlautstärke zunächst nur Kanal 1 mit einem hörbaren
   Musikstück mindestens 15 Sekunden laufen. Wähle beim Anbieter StreamBlend die
   Protokollstufe **Debug** und filtere das App-Protokoll nach `StreamBlend Mix Output`.
@@ -213,7 +213,7 @@ Die Eingänge werden dabei nicht schneller gelesen. DLNA, AirPlay 2 und die
 Sendspin-Bridge bekommen diesen Vorlauf nicht.
 
 Der Schalter ist in der Testfassung eingeschaltet. Stoppe den Mix auf dem Lautsprecher
-und starte ihn neu. Bei aktiviertem Debug-Log zeigt `StreamBlend AirPlay RAOP preroll
+und starte ihn neu. Im normalen Protokoll zeigt `StreamBlend AirPlay RAOP preroll
 400 ms`, dass der Vorlauf aktiv war. Für den Vergleich schalte ihn aus, speichere und
 starte den Mix erneut. Bleibe für beide Durchgänge bei AirPlay und vergleiche jeweils
 mindestens eine Minute derselben Aufnahme.
@@ -224,20 +224,31 @@ Ausgabeanbieter für diesen Vergleich auf **Debug**. Notiere die Uhrzeit eines
 Aussetzers und stoppe die Ausgabe, damit StreamBlend die Zähler protokolliert.
 Stelle anschließend die bisherigen Protokollstufen wieder ein.
 
-## Hörbuch mit Hintergrundmusik
+## Eingänge mit dem Mix starten
 
-1. Wähle auf dem Zielplayer oder der Zielgruppe die Live-Quelle **StreamBlend Mix Output**.
-2. Spiele das Hörbuch auf **StreamBlend Ch 1 (Primary)** ab.
-3. Starte die Musik auf **StreamBlend Ch 2 (Background)**. Probiere zunächst Lautstärke 40.
-4. Steuere Kapitel, Pause und Sprünge über Kanal 1. Die Hintergrundmusik spielt weiter.
-   Die Lautstärke des Zielplayers regelt die gesamte Mischung.
+Auf `main` ist **Eingänge mit dem Mix starten** standardmäßig eingeschaltet.
+Version 0.4.0 enthält diese Option noch nicht. Du findest sie unter **Einstellungen →
+Wiedergabegeräte → Wiedergabegeräte-Support → StreamBlend**.
 
-Wird ein Eingang zuerst gestartet, wartet er auf den ersten Hörer. MA kann dabei bis zu
-fünf Sekunden auf die Wiedergabebestätigung warten. Sobald der letzte Hörer
-die Verbindung trennt, stoppt der Takt. Standardmäßig bleiben die Eingänge beim erneuten
-Verbinden pausiert, bis du sie wieder startest. Mit ausgeschalteter Trennpause laufen
-zuvor aktive Eingänge bei der Rückkehr eines Hörers selbstständig weiter. Eine manuelle
-Pause bleibt erhalten. Stummschalten lässt die Wiedergabeposition weiterlaufen.
+1. Wähle **StreamBlend Ch 1 (Primary)** und füge das Hörbuch zur Warteschlange hinzu.
+2. Wähle **StreamBlend Ch 2 (Background)** und füge Musik zur Warteschlange hinzu.
+   Probiere zunächst Lautstärke 40 für die Musik.
+3. Wähle den echten Lautsprecher oder die Gruppe. Starte unter **Live Quellen** den
+   **StreamBlend Mix Output**. Beide Kanäle beginnen automatisch.
+4. Steuere Kapitel, Pause und Sprünge über Kanal 1. Die Lautstärke des Zielplayers
+   regelt die gesamte Mischung.
+
+Solange die Warteschlangen gefüllt sind, genügt künftig Schritt 3. Bei einer neuen
+Auswahl des Mixes startet StreamBlend auch zuvor von Hand pausierte Kanäle. Leere und
+bereits beendete Warteschlangen bleiben still. Laufende Kanäle spielen ohne Neustart
+weiter. Das gilt auch, wenn ein Eingang den Mix auf dem Standardziel öffnet.
+Möchtest du die Kanäle einzeln starten, schalte **Eingänge mit dem Mix starten** aus.
+
+Ein zweiter Hörer ändert die Wiedergabe nicht. Sobald der letzte Hörer die Verbindung
+trennt, stoppt der Takt. Verbindet sich der Lautsprecher in derselben MA-Sitzung
+automatisch wieder, bleiben die Kanäle standardmäßig pausiert. Bei ausgeschalteter
+Trennpause laufen zuvor aktive Eingänge dann von selbst weiter. Eine manuelle Pause
+bleibt bei dieser Wiederverbindung erhalten. Stummschalten lässt die Position weiterlaufen.
 
 Die Live-Quelle lässt sich weder auf einem eigenen Eingang noch über eine Gruppe mit
 einem solchen Eingang wiedergeben. Für synchronisierte Lautsprecher verwende eine von
@@ -310,6 +321,7 @@ oder einer Automation zuweisen.
 | `channel_names` | leer | Namen in Kanalreihenfolge, etwa `Hörbuch, Regen, , Wind`. Leere Felder behalten den Standardnamen. |
 | `preset` | custom | Vorlage einmalig beim Wechsel anwenden |
 | `target_player` | manual | Optionales Standardziel |
+| `auto_start_inputs` | an | Beim Start des Mixes gefüllte, nicht beendete Warteschlangen starten |
 | `allow_takeover` | aus | Andere Wiedergabe auf dem Standardziel unterbrechen |
 | `link_pause` | aus | Hintergrund mit Kanal 1 pausieren |
 | `stop_background` | aus | Hintergrund nach dem Ende der ersten Warteschlange stoppen |
@@ -321,7 +333,7 @@ oder einer Automation zuweisen.
 | `ducking_attack_ms` | 50 ms | Zeit bis zur vollen Absenkung |
 | `ducking_hold_ms` | 400 ms | Haltezeit bei Sprechpausen |
 | `ducking_release_ms` | 1000 ms | Zeit bis zur normalen Lautstärke |
-| `pause_inputs_on_disconnect` | an | Nach Verbindungsabbruch auf manuelles Fortsetzen warten |
+| `pause_inputs_on_disconnect` | an | Bei Wiederverbindung in derselben Sitzung pausiert bleiben |
 
 ## Audiopfad
 
@@ -380,9 +392,9 @@ Decoder, Netzwerk und physische Player sind in dieser Messung nicht enthalten.
 4. Öffne den Mix auf einem zweiten Ziel. Beende die Ausgabe auf dem ersten Ziel.
    Die Wiedergabe auf dem zweiten Ziel muss weiterlaufen. Beende auch dort den Mix.
    Sobald MA den letzten Stream geschlossen hat, müssen beide Eingänge pausieren.
-5. Verbinde das Ziel erneut. Starte bei aktivierter Trennpause beide Eingänge von Hand.
-   Prüfe anschließend dieselbe Abfolge mit deaktivierter Trennpause. Ein zuvor von Hand
-   pausierter Kanal muss in beiden Fällen pausiert bleiben.
+5. Wähle den Mix erneut. Bei aktiviertem Autostart müssen beide Eingänge weiterlaufen.
+   Schalte den Autostart aus und wiederhole den Test mit aktivierter Trennpause.
+   Beide Eingänge müssen jetzt pausiert bleiben.
 6. Wiederhole die Prüfung bei Bedarf mit deiner Lautsprechergruppe. Halte die MA-Version,
    das Protokoll, die CPU und die beobachtete Verzögerung fest. Die hörbare Verzögerung
    kann je nach Ausgabegerät höher sein als die Reaktionszeit des Mixers.

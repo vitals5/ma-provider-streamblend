@@ -1,4 +1,4 @@
-# StreamBlend 0.4.0 · Praxistest
+# StreamBlend auf `main` · Praxistest
 
 Halte MA-Version, StreamBlend-Commit, Gerät und Ausgabeprotokoll fest. Starte mit
 geringer Lautsprecherlautstärke und möglichst kurzen Titeln. Zum Vergleich die direkte
@@ -6,6 +6,11 @@ Wiedergabe derselben Datei auf demselben Lautsprecher prüfen.
 
 - [ ] **Bose über DLNA** als bevorzugtes Protokoll am Player einstellen. In StreamBlend
   das automatische Ziel wählen und die Vorlage **Hörbuch und Musik** speichern.
+- [ ] **Eingänge mit dem Mix starten** · Ein Hörbuch auf Kanal 1 und eine Playlist auf
+  Kanal 2 einreihen. Nur den Mix am Lautsprecher starten. Beide Kanäle müssen spielen.
+  Musik pausieren und einen zweiten Hörer verbinden. Die Musik bleibt pausiert.
+  Alle Hörer trennen und den Mix neu auswählen. Beide Kanäle müssen weiterlaufen.
+  Mit ausgeschaltetem Autostart und aktiver Trennpause bleiben beide pausiert.
 - [ ] **Start** · Bei freiem Lautsprecher das Hörbuch auf Kanal 1 starten.
   Der Player wechselt selbst zu StreamBlend Mix Output. Eine andere laufende
   Wiedergabe bleibt bei deaktivierter Übernahme unangetastet.

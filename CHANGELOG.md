@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Selecting the mix on the first speaker now starts unfinished input queues
+  by default. Disable **Start input queues with the mix** for manual control.
+  Joining a running mix or reconnecting within a session preserves manual pauses.
+- Direct AirPlay 1 startup buffering now appears in the standard server log.
+
 - Added a switchable 400 ms silent lead for direct AirPlay 1 (RAOP) sessions
   after a Bose SoundTouch test reported stuttering with the live mix. The
   change still needs testing on the receiver.

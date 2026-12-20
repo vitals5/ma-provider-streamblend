@@ -1,7 +1,7 @@
 {
   "manifest": {
     "name": "StreamBlend",
-    "description": "Mischt zwei bis vier unabhängige Warteschlangen mit optionaler Absenkung, gekoppelter Steuerung, gespeicherten Pegeln, Einschlaftimer und automatischer Ausgabe auf einem gewählten Player."
+    "description": "Mischt zwei bis vier Warteschlangen mit Autostart, automatischer Absenkung, gekoppelter Steuerung, gespeicherten Pegeln, Einschlaftimer und wählbarem Ziel."
   },
   "config_entries": {
     "channel_count": {
@@ -81,6 +81,10 @@
     "raop_preroll": {
       "label": "Startpuffer für AirPlay 1 (RAOP)",
       "description": "Startet direkte RAOP-Streams mit 400 ms Stille, um ungleichmäßige Lieferung abzufangen. Das kann die Ausgabe verzögern. Nach einer Änderung den Mix neu starten."
+    },
+    "auto_start_inputs": {
+      "label": "Eingänge mit dem Mix starten",
+      "description": "Beim Start eines neuen Mixes auf dem ersten Lautsprecher werden pausierte und gestoppte Warteschlangen fortgesetzt. Leere und beendete bleiben still. Weitere Hörer ändern die Wiedergabe nicht."
     }
   }
 }
